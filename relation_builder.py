@@ -2,6 +2,7 @@ import asyncio
 from collections import defaultdict
 from collections.abc import Collection, Iterable, Sequence
 from dataclasses import replace
+from datetime import UTC, datetime
 from itertools import chain, cycle, islice, zip_longest
 from typing import NamedTuple
 
@@ -684,8 +685,23 @@ async def build_osm_change(
             way_data.pop('@uid', None)
             _set_changeset_placeholder(way_data, include_changeset_id)
 
+            # Split conflict check: the pieces join end to start, so put back together they
+            # must be the way as it is now. Comparing only the ends is not enough, as a way
+            # that passes through one of its own nodes twice is split there too, and its
+            # first piece can then end where the whole way does.
+            pieces = native_id_element_ids_map[way_id]
+            loaded_nodes = list(id_way_map[pieces[1]].nodes)
+            for extra_num in range(2, len(pieces) + 1):
+                loaded_nodes.extend(id_way_map[pieces[extra_num]].nodes[1:])
+
+            if [int(nd['@ref']) for nd in ensure_list(way_data.get('nd') or [])] != loaded_nodes:
+                raise HTTPException(
+                    status.HTTP_409_CONFLICT,
+                    f'Conflict: Way {way_id} was modified. Go back and click the relation reload button.',
+                )
+
             # perform splits
-            for extra_num, element_id in native_id_element_ids_map[way_id].items():
+            for extra_num, element_id in pieces.items():
                 element_way = id_way_map[element_id]
 
                 new_data = way_data.copy()
@@ -693,18 +709,6 @@ async def build_osm_change(
 
                 if extra_num == 1:
                     action = 'modify'
-
-                    # split conflict check
-                    way_data_nd = way_data.get('nd')
-                    if (
-                        way_data_nd
-                        and int(way_data_nd[0]['@ref']) == new_data['nd'][0]['@ref']
-                        and int(way_data_nd[-1]['@ref']) == new_data['nd'][-1]['@ref']
-                    ):
-                        raise HTTPException(
-                            status.HTTP_409_CONFLICT,
-                            f'Conflict: Way {way_id} was modified. Go back and click the relation reload button.',
-                        )
                 else:
                     action = 'create'
                     new_data['@id'] = element_id_unique_map[element_id]
@@ -780,6 +784,9 @@ async def build_osm_change(
     )
 
     if not unchanged:
+        # Decided after the no-op check, or every upload would count as a change. The
+        # date says when the route was last checked, so it replaces any older one.
+        _set_check_date(relation_data)
         result['osmChange'][relation_action]['relation'].append(relation_data)
 
     # Last, because the API resolves placeholders strictly in document order: a master
@@ -797,6 +804,12 @@ async def build_osm_change(
 
 def _relation_tags(relation_data: dict) -> dict[str, str]:
     return {tag['@k']: tag['@v'] for tag in ensure_list(relation_data.get('tag') or [])}
+
+
+def _set_check_date(relation_data: dict) -> None:
+    tags = _relation_tags(relation_data)
+    tags['check_date'] = datetime.now(UTC).date().isoformat()
+    relation_data['tag'] = [{'@k': k, '@v': v} for k, v in tags.items()]
 
 
 def _member_signature(members) -> list[tuple[str, str, str]]:

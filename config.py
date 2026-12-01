@@ -156,6 +156,11 @@ OVERPASS_INSTANCES = (
 )
 assert OVERPASS_INSTANCES, 'OVERPASS_API_INTERPRETER must contain at least one URL'
 
+# Mapbox Satellite imagery, offered beside Esri's when set. Mapbox permits tracing it into
+# OSM, but only with a token of your own: the ones built into iD and JOSM are theirs. It
+# is sent to every browser, so restrict it to your site's URL in the Mapbox account.
+MAPBOX_TOKEN = os.getenv('MAPBOX_TOKEN', '').strip()
+
 # the cookie the navbar's instance picker sets; unset or unknown means every instance in order
 OVERPASS_INSTANCE_COOKIE = 'overpass_instance'
 
@@ -239,6 +244,12 @@ CHANGESET_ID_PLACEHOLDER = f'__CHANGESET_ID_PLACEHOLDER__{secrets.token_urlsafe(
 DOWNLOAD_RELATION_WAY_BB_EXPAND = 500  # meters
 DOWNLOAD_RELATION_GRID_SIZE = 0.01  # degrees
 DOWNLOAD_RELATION_GRID_CELL_EXPAND = 0.001  # degrees, only used for internal calculations, not sent to the user
+
+# A full viewport at low zoom is far too much to download in one go. This bounds a
+# relation being created, the map's "download this view" button and an area picked on
+# the map: roughly 17 by 11 km of cells, which is a zoom 13 window on a laptop screen,
+# or some 100 km of a corridor drawn along a motorway.
+VIEW_DOWNLOAD_MAX_CELLS = 256
 
 print(f'[CONF] {DOWNLOAD_RELATION_GRID_SIZE * 111_111 = :.0f} meters')
 print(f'[CONF] {DOWNLOAD_RELATION_GRID_CELL_EXPAND * 111_111 = :.0f} meters')
