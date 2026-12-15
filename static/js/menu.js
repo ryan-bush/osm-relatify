@@ -151,14 +151,14 @@ const showRelationIdentity = () => {
 
     for (const element of relationIdElements) {
         element.innerText = known ? `${relationId}` : ""
-        element.parentElement.classList.toggle("d-none", !known)
+        element.parentElement.hidden = !known
     }
 
     for (const element of relationUrlElements) {
         element.href = known
             ? `${osmUrl}/relation/${relationId}`
             : "#"
-        element.classList.toggle("d-none", !known)
+        element.hidden = !known
     }
 }
 
@@ -166,8 +166,8 @@ const switchView = (name) => {
     const className = `view-${name}`
 
     for (const view of document.querySelectorAll(".view")) {
-        if (view.id === className) view.classList.remove("d-none")
-        else view.classList.add("d-none")
+        if (view.id === className) view.hidden = false
+        else view.hidden = true
     }
 
     activeView = name
@@ -426,7 +426,7 @@ export const processFetchRelationData = (data) => {
 }
 
 export const processRouteWarnings = (data) => {
-    editSubmitBtn.classList.add("d-none")
+    editSubmitBtn.hidden = true
 
     editWarnings.innerHTML = ""
     let highestSeverityLevel = 0
@@ -453,7 +453,7 @@ export const processRouteWarnings = (data) => {
             const child = createElementFromHTML(`
             <div class="warning warning-${severityText}">
                 <div class="warning-message">${warning.message}</div>
-                <div class="btn-group-vertical ms-2">
+                <div class="btn-group-vertical ml-2">
                     <button class="btn primary btn-primary">Show me</button>
                     <button class="btn secondary btn-outline-danger">Deselect all</button>
                 </div>
@@ -481,7 +481,7 @@ export const processRouteWarnings = (data) => {
             const child = createElementFromHTML(`
             <div class="warning warning-${severityText}">
                 <div class="warning-message">${warning.message}</div>
-                <div class="btn-group-vertical ms-2">
+                <div class="btn-group-vertical ml-2">
                     <button class="btn primary btn-primary">Show me</button>
                 </div>
             </div>`)
@@ -526,7 +526,7 @@ export const processRouteWarnings = (data) => {
         const child = createElementFromHTML(`
         <div class="warning warning-HIGH">
             <div class="warning-message">${undecidedMessage}</div>
-            <div class="btn-group-vertical ms-2">
+            <div class="btn-group-vertical ml-2">
                 <button class="btn primary btn-primary">Show me</button>
             </div>
         </div>`)
@@ -559,7 +559,7 @@ export const processRouteWarnings = (data) => {
         data.warnings.length > 0 || undecided.length > 0 || areasUnknown,
     )
 
-    if (highestSeverityLevel === 0) editSubmitBtn.classList.remove("d-none")
+    if (highestSeverityLevel === 0) editSubmitBtn.hidden = false
 
     // A change made from the summary (a stop area added to a stop zoomed to, say) keeps
     // the summary open, unless it left the route with something to fix first.
@@ -840,7 +840,7 @@ const styleStopName = (name) => {
 }
 
 const summaryLink = (className, title, href, letter) =>
-    `<a class="${className} link-underline link-underline-opacity-0 link-underline-opacity-100-hover"
+    `<a class="${className} hover:underline"
         title="${escapeHtml(title)}" href="${href}" target="_blank">${letter}</a>`
 
 function stopAreaLetter(area) {
@@ -895,7 +895,11 @@ const ROLE_BADGES = {
     exit_only: "set down only",
 }
 
+let stopMenuCount = 0
+
 const stopMenu = (role, effectiveRole, repeated, first, last) => {
+    const id = `stop-menu-${++stopMenuCount}`
+
     const roleItem = (value, label) =>
         `<li><button type="button" class="dropdown-item${role === value ? " active" : ""}"
             data-role="${value}">${label}</button></li>`
@@ -904,13 +908,12 @@ const stopMenu = (role, effectiveRole, repeated, first, last) => {
         shown ? `<li><button type="button" class="dropdown-item" data-action="${action}">${label}</button></li>` : ""
 
     return `
-    <div class="dropdown d-inline-block stop-menu">
+    <div class="inline-block stop-menu">
         <button type="button" class="stop-menu-btn btn btn-link p-0 border-0 align-baseline"
-            data-bs-toggle="dropdown" data-bs-popper-config='{"strategy":"fixed"}'
-            aria-expanded="false" title="Order and passengers at this stop">⋯</button>
-        <ul class="dropdown-menu dropdown-menu-end">
+            popovertarget="${id}" title="Order and passengers at this stop">⋯</button>
+        <ul class="dropdown-menu" id="${id}" popover>
             <li><h6 class="dropdown-header">Passengers</h6></li>
-            ${roleItem("auto", role === "auto" ? `Automatic <span class="text-body-secondary">(${ROLE_LABELS[effectiveRole].toLowerCase()})</span>` : "Automatic")}
+            ${roleItem("auto", role === "auto" ? `Automatic <span class="dropdown-item-note">(${ROLE_LABELS[effectiveRole].toLowerCase()})</span>` : "Automatic")}
             ${roleItem("both", ROLE_LABELS.both)}
             ${roleItem("entry_only", ROLE_LABELS.entry_only)}
             ${roleItem("exit_only", ROLE_LABELS.exit_only)}
@@ -933,7 +936,7 @@ const applyStopPlan = (plan) => {
 
 const processStopPlanStatus = (data) => {
     if (!isStopPlanSet()) {
-        routeSummaryPlan.classList.add("d-none")
+        routeSummaryPlan.hidden = true
         routeSummaryPlan.innerHTML = ""
         return
     }
@@ -944,7 +947,8 @@ const processStopPlanStatus = (data) => {
            ${outOfPlace === 1 ? "it" : "them"}: the route's ways only allow the order below.`
         : "The stops are in the order you set."
 
-    routeSummaryPlan.className = `alert ${outOfPlace ? "alert-warning" : "alert-light"} small py-1 px-2 mb-2`
+    routeSummaryPlan.className = `alert ${outOfPlace ? "alert-warning" : "alert-light"} text-sm py-1 px-2 mb-2`
+    routeSummaryPlan.hidden = false
     routeSummaryPlan.innerHTML = `${message}
         <button type="button" class="btn btn-link btn-sm p-0 align-baseline">Reset to the route's order</button>`
     routeSummaryPlan.querySelector("button").onclick = () => {
@@ -982,14 +986,14 @@ export const processRouteStops = (data) => {
             <span class="stop-drag" title="Drag to move this stop">⠿</span>
             <img class="stop-icon" src="/static/img/bus_stop.webp" alt="Bus stop icon" height="28">
             <div class="stop-name">${styleStopName(getBusCollectionName(collection))}${
-                isNew ? ' <span class="badge text-bg-warning stop-new-badge">new</span>' : ""
+                isNew ? ' <span class="badge badge-warning stop-new-badge">new</span>' : ""
             }${roleBadge ? ` <span class="stop-role-badge">${roleBadge}</span>` : ""}</div>
             <div class="stop-info">
                 ${
                     isNew
                         ? `<span class="stop-info-platform" title="This stop is created when you upload">P</span>`
                         : isPlatform
-                        ? `<a class="stop-info-platform link-underline link-underline-opacity-0 link-underline-opacity-100-hover"
+                        ? `<a class="stop-info-platform hover:underline"
                     title="This stop has a platform"
                     href="https://www.openstreetmap.org/${collection.platform.type}/${collection.platform.id}"
                     target="_blank">P</a>`
@@ -997,7 +1001,7 @@ export const processRouteStops = (data) => {
                 }<!--
                 -->${
                     isStop
-                        ? `<a class="stop-info-stop link-underline link-underline-opacity-0 link-underline-opacity-100-hover"
+                        ? `<a class="stop-info-stop hover:underline"
                     title="This stop has a stopping position"
                     href="https://www.openstreetmap.org/${collection.stop.type}/${collection.stop.id}"
                     target="_blank">S</a>`

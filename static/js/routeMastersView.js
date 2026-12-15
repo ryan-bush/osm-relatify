@@ -386,7 +386,7 @@ const syncTagEditor = () => {
         (pending.id === null || pending.tagsOriginal !== null)
     const key = editable ? `${pending.id}` : null
 
-    tagsWrap.classList.toggle("d-none", !editable)
+    tagsWrap.hidden = !editable
 
     if (key === editingKey) return
     editingKey = key
@@ -447,7 +447,7 @@ const render = () => {
     }
 
     container.replaceChildren(...children)
-    container.classList.remove("d-none")
+    container.hidden = false
 
     syncTagEditor()
 }
@@ -474,7 +474,7 @@ export const processRouteMasters = (data, options = {}) => {
 
     if (data === null) {
         container.replaceChildren()
-        container.classList.add("d-none")
+        container.hidden = true
         syncTagEditor()
         return
     }

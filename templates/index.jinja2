@@ -7,40 +7,28 @@
 <link rel="canonical" href="/">
 {% endblock %}
 {% block body %}
-<div class="container homepage text-center my-5">
+<div class="homepage mx-auto my-12 max-w-5xl px-4 text-center">
 
   <a href="/">
-    <img src="/static/img/banner.webp" class="img-fluid rounded col-md-9 col-lg-7 col-xl-6 mb-4"
+    <img src="/static/img/banner.webp" class="mx-auto mb-6 w-full rounded-lg md:w-3/4 lg:w-7/12 xl:w-1/2"
       alt="OSM Relatify banner">
   </a>
 
-  <div class="mb-3">
-
-    <span>
-      <a href="javascript:;" data-bs-toggle="modal" data-bs-target="#licenses-modal">Licenses</a>
-    </span>
-    <span>
-      <span class="px-0">・</span>
-    </span>
-    <span>
-      <a class="" href="https://github.com/ryan-bush/osm-relatify" target="_blank">Contact</a>
-    </span>
-    <span>
-      <span class="px-0">・</span>
-    </span>
-    <span>
-      <a class="" href="https://github.com/ryan-bush/osm-relatify/wiki" target="_blank">Help &amp; docs</a>
-    </span>
-
+  <div class="mb-4 text-slate-600">
+    <button class="cursor-pointer text-blue-700 hover:underline" data-dialog-open="#licenses-modal">Licenses</button>
+    <span class="text-slate-300">・</span>
+    <a href="https://github.com/ryan-bush/osm-relatify" target="_blank">Contact</a>
+    <span class="text-slate-300">・</span>
+    <a href="https://github.com/ryan-bush/osm-relatify/wiki" target="_blank">Help &amp; docs</a>
   </div>
 
   <form method="POST" action="/login">
-    <button class="btn btn-primary login-btn" type="submit">
-      <img src="/static/img/brands/openstreetmap.webp" height="22" alt="OpenStreetMap logo">
+    <button class="btn btn-primary px-5 py-2.5 text-base" type="submit">
+      <img src="/static/img/brands/openstreetmap.webp" height="22" width="22" alt="OpenStreetMap logo">
       Login with <b>OpenStreetMap</b>
     </button>
     {% if not osm_is_live %}
-    <p class="small text-body-secondary mt-2">Signs in to <b>{{ osm_url | replace('https://', '') }}</b>, not live OpenStreetMap.</p>
+    <p class="mt-2 text-sm text-slate-500">Signs in to <b>{{ osm_url | replace('https://', '') }}</b>, not live OpenStreetMap.</p>
     {% endif %}
   </form>
 

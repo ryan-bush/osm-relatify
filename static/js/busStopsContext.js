@@ -85,21 +85,21 @@ export function showContextMenu(
 
     const platformTagsButton = platformTags
         ? `<button class="btn btn-sm ${platformTags.added ? "btn-info" : "btn-light"}
-                       d-flex flex-column align-items-center" id="bs-platform-tags">
+                       flex flex-col items-center" id="bs-platform-tags">
                ${TAGS_ICON}
                <div>${platformTags.label}</div>
            </button>`
         : ""
 
     const naptanTagsButton = naptanTags
-        ? `<button class="btn btn-sm btn-light d-flex flex-column align-items-center" id="bs-naptan-tags">
+        ? `<button class="btn btn-sm btn-light flex flex-col items-center" id="bs-naptan-tags">
                ${TAGS_ICON}
                <div>${naptanTags.label}</div>
            </button>`
         : ""
 
     const differencesButton = naptanDifferences
-        ? `<button class="btn btn-sm ${naptanDifferences.undecided ? "btn-warning" : "btn-light"} d-flex flex-column align-items-center" id="bs-naptan-differs">
+        ? `<button class="btn btn-sm ${naptanDifferences.undecided ? "btn-warning" : "btn-light"} flex flex-col items-center" id="bs-naptan-differs">
                ${DIFFERS_ICON}
                <div>${naptanDifferences.label}</div>
            </button>`
@@ -107,21 +107,21 @@ export function showContextMenu(
 
     const stopAreaButton = stopArea
         ? `<button class="btn btn-sm ${stopArea.queued ? "btn-info" : "btn-light"}
-                       d-flex flex-column align-items-center" id="bs-stop-area">
+                       flex flex-col items-center" id="bs-stop-area">
                ${AREA_ICON}
                <div>${stopArea.label}</div>
            </button>`
         : ""
 
     const stopPositionButton = stopPosition
-        ? `<button class="btn btn-sm btn-light d-flex flex-column align-items-center" id="bs-stop-position">
+        ? `<button class="btn btn-sm btn-light flex flex-col items-center" id="bs-stop-position">
                ${ROAD_ICON}
                <div>${stopPosition.label}</div>
            </button>`
         : ""
 
     const viewTagsButton = onViewTags
-        ? `<button class="btn btn-sm btn-light d-flex flex-column align-items-center" id="bs-view-tags">
+        ? `<button class="btn btn-sm btn-light flex flex-col items-center" id="bs-view-tags">
                ${LIST_ICON}
                <div>Tags</div>
            </button>`
@@ -129,7 +129,7 @@ export function showContextMenu(
 
     const editButton = editStop
         ? `<button class="btn btn-sm ${editStop.edited ? "btn-info" : "btn-light"}
-                       d-flex flex-column align-items-center" id="bs-edit-stop">
+                       flex flex-col items-center" id="bs-edit-stop">
                ${EDIT_ICON}
                <div>${editStop.label}</div>
            </button>`
@@ -145,7 +145,7 @@ export function showContextMenu(
                 ${stopAreaButton}
                 ${editButton}
                 ${viewTagsButton}
-                <button class="btn btn-sm btn-light d-flex flex-column align-items-center" id="bs-open-osm">
+                <button class="btn btn-sm btn-light flex flex-col items-center" id="bs-open-osm">
                     <img class="mb-1" src="/static/img/brands/openstreetmap.webp" width="24" alt="OpenStreetMap logo">
                     <div>Inspect</div>
                 </button>
@@ -214,7 +214,7 @@ function showTagFillForm(latlng, { title, note, tags, added, onAdd, onRemove }) 
         <div class="new-stop-title">${title}</div>
         <div class="new-stop-naptan">${note}</div>
         <table class="table table-sm naptan-tags-table mb-2"><tbody></tbody></table>
-        <button type="button" class="btn btn-sm w-100 ${added ? "btn-outline-danger" : "btn-primary"} naptan-tags-action">
+        <button type="button" class="btn btn-sm w-full ${added ? "btn-outline-danger" : "btn-primary"} naptan-tags-action">
             ${added ? "Don't add these tags" : "Add tags"}
         </button>`
 
@@ -285,18 +285,18 @@ export function showNewStopForm(
     form.className = "new-stop-form"
     form.innerHTML = `
         <div class="new-stop-title">${stop ? "New bus stop" : atcoCode ? "Add this stop from NaPTAN" : "Add a bus stop here"}</div>
-        <div class="new-stop-naptan d-none"></div>
+        <div class="new-stop-naptan" hidden></div>
         <label>Name
             <input class="form-control form-control-sm" name="name" maxlength="255" required pattern=".*\\S.*">
         </label>
-        <label>Local ref <span class="text-body-secondary">(stop letter or stand)</span>
+        <label>Local ref <span class="text-slate-500">(stop letter or stand)</span>
             <input class="form-control form-control-sm" name="local_ref" maxlength="255">
         </label>
-        <div class="d-flex gap-2">
-            <label class="flex-fill">Shelter
+        <div class="flex gap-2">
+            <label class="flex-auto">Shelter
                 <select class="form-select form-select-sm" name="shelter">${yesNoOptions}</select>
             </label>
-            <label class="flex-fill">Bench
+            <label class="flex-auto">Bench
                 <select class="form-select form-select-sm" name="bench">${yesNoOptions}</select>
             </label>
         </div>
@@ -304,13 +304,13 @@ export function showNewStopForm(
             <input type="checkbox" name="stop_position">
             <span></span>
         </label>
-        <div class="new-stop-nearby d-none"></div>
+        <div class="new-stop-nearby" hidden></div>
         <details class="new-stop-tags">
             <summary>All tags</summary>
             <div class="new-stop-tags-body"></div>
         </details>
-        <div class="d-flex gap-2">
-            <button type="submit" class="btn btn-sm btn-primary flex-fill">${stop ? "Save" : "Add stop"}</button>
+        <div class="flex gap-2">
+            <button type="submit" class="btn btn-sm btn-primary flex-auto">${stop ? "Save" : "Add stop"}</button>
             ${stop ? '<button type="button" class="btn btn-sm btn-outline-danger new-stop-delete">Delete</button>' : ""}
         </div>`
 
@@ -339,14 +339,14 @@ export function showNewStopForm(
         ]
         const notice = form.querySelector(".new-stop-naptan")
         notice.textContent = `${details.filter(Boolean).join(" · ")}. NaPTAN positions can be tens of metres out, so drag the stop to where the pole is.`
-        notice.classList.remove("d-none")
+        notice.hidden = false
     }
 
     if (nearby) {
         const notice = form.querySelector(".new-stop-nearby")
         const who = nearby.name ? `“${nearby.name}”` : "Another stop"
         notice.textContent = `${who} is ${Math.round(nearby.distance)} m away. Make sure this is not the same stop.`
-        notice.classList.remove("d-none")
+        notice.hidden = false
     }
 
     // Leaflet pans and zooms the map on arrow and +/- keys, which would swallow them here
@@ -428,18 +428,18 @@ export function showEditStopForm(latlng, { original, tags, edited, rename = null
                 <tbody></tbody>
             </table>
         </div>
-        <div class="d-flex justify-content-between mb-2">
+        <div class="flex justify-between mb-2">
             <button type="button" class="btn btn-link btn-sm p-0 edit-stop-toggle">Show all tags</button>
             <button type="button" class="btn btn-link btn-sm p-0 edit-stop-add">+ Add tag</button>
         </div>
-        <div class="new-stop-nearby duplicate-note d-none">A key is used twice. Remove or rename one of them.</div>
-        <label class="new-stop-check rename-check d-none">
+        <div class="new-stop-nearby duplicate-note" hidden>A key is used twice. Remove or rename one of them.</div>
+        <label class="new-stop-check rename-check" hidden>
             <input type="checkbox" name="rename" checked>
             <span></span>
         </label>
-        <div class="d-flex gap-2">
-            <button type="submit" class="btn btn-sm btn-primary flex-fill">Save</button>
-            <button type="button" class="btn btn-sm btn-outline-danger new-stop-revert d-none">Undo</button>
+        <div class="flex gap-2">
+            <button type="submit" class="btn btn-sm btn-primary flex-auto">Save</button>
+            <button type="button" class="btn btn-sm btn-outline-danger new-stop-revert" hidden>Undo</button>
         </div>`
 
     let working = {}
@@ -477,7 +477,7 @@ export function showEditStopForm(latlng, { original, tags, edited, rename = null
     }
 
     const revert = form.querySelector(".new-stop-revert")
-    revert.classList.toggle("d-none", !edited)
+    revert.hidden = !edited
 
     const renameCheck = form.elements.rename
     const renameLabel = renameCheck.nextElementSibling
@@ -485,7 +485,7 @@ export function showEditStopForm(latlng, { original, tags, edited, rename = null
     function refreshRename() {
         const follows = rename?.follows(working.name ?? "") ?? []
 
-        form.querySelector(".rename-check").classList.toggle("d-none", !follows.length)
+        form.querySelector(".rename-check").hidden = !follows.length
         if (!follows.length) return
 
         renameLabel.textContent = `Rename ${follows.join(" and ")} to match`
@@ -503,7 +503,7 @@ export function showEditStopForm(latlng, { original, tags, edited, rename = null
 
         // one of the two rows would be silently lost
         const duplicate = tableBody.querySelector(".tag-duplicate")
-        form.querySelector(".duplicate-note").classList.toggle("d-none", !duplicate)
+        form.querySelector(".duplicate-note").hidden = !duplicate
         if (duplicate) {
             resize()
             duplicate.querySelector("input")?.focus()
@@ -517,7 +517,7 @@ export function showEditStopForm(latlng, { original, tags, edited, rename = null
         }
 
         popup.close()
-        onSave(collected, !form.querySelector(".rename-check").classList.contains("d-none") && renameCheck.checked)
+        onSave(collected, !form.querySelector(".rename-check").hidden && renameCheck.checked)
     }
 
     revert.onclick = () => {
@@ -607,7 +607,7 @@ export function showStopPositionForm(latlng, { tags, added, distance, onAdd, onR
         <div class="new-stop-title">${added ? "Stop position to add" : "Add a stop position"}</div>
         <div class="new-stop-naptan"></div>
         <button type="button"
-                class="btn btn-sm w-100 stop-position-action ${added ? "btn-outline-danger" : "btn-primary"}">
+                class="btn btn-sm w-full stop-position-action ${added ? "btn-outline-danger" : "btn-primary"}">
             ${added ? "Don't add it" : "Add stop position"}
         </button>`
 
@@ -819,7 +819,7 @@ export function showStopAreaForm(
         <div class="new-stop-naptan"></div>
         <table class="table table-sm naptan-tags-table mb-2"><tbody></tbody></table>
         <button type="button"
-                class="btn btn-sm w-100 stop-area-action ${queued ? "btn-outline-danger" : "btn-primary"}"></button>`
+                class="btn btn-sm w-full stop-area-action ${queued ? "btn-outline-danger" : "btn-primary"}"></button>`
 
     // set through the DOM, so nothing from OSM is ever parsed as HTML
     content.querySelector(".new-stop-title").textContent = existing ? "Complete the stop area" : "Create a stop area"

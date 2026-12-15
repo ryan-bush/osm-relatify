@@ -302,9 +302,9 @@ const downloadRegion = async (region, message) => {
 class DownloadViewButton extends L.Control {
     onAdd = () => {
         const div = createElementFromHTML(`
-            <div id="download-view" class="leaflet-bar leaflet-control leaflet-control-custom d-none">
+            <div id="download-view" class="leaflet-bar leaflet-control leaflet-control-custom" hidden>
                 <a href="javascript:;" role="button" title="Download this view" aria-label="Download this view"
-                    class="download-view-button d-flex align-items-center justify-content-center">
+                    class="download-view-button flex items-center justify-center">
                     <svg width="18" height="18" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
                         <path d="M1 1h4v1.5H2.5V5H1zm10 0h4v4h-1.5V2.5H11zM1 11h1.5v2.5H5V15H1zm12.5 0H15v4h-4v-1.5h2.5z"/>
                         <path d="M7.25 4h1.5v4.69l1.72-1.72 1.06 1.06L8 11.56 4.47 8.03l1.06-1.06 1.72 1.72z"/>
@@ -312,7 +312,7 @@ class DownloadViewButton extends L.Control {
                 </a>
                 <a href="javascript:;" role="button" title="Download along a line drawn on the map"
                     aria-label="Download along a line drawn on the map" aria-pressed="false"
-                    class="area-select-button d-flex align-items-center justify-content-center">
+                    class="area-select-button flex items-center justify-center">
                     <svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" aria-hidden="true">
                         <path d="M2 13.5 6 8l4 2.5 4-7" stroke-width="5" stroke-opacity=".25" stroke-linejoin="round" stroke-linecap="round"/>
                         <path d="M2 13.5 6 8l4 2.5 4-7" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>
@@ -333,7 +333,7 @@ new DownloadViewButton({ position: "topright" }).addTo(map)
 function setDownloadViewButtonVisible(visible) {
     document
         .getElementById("download-view")
-        .classList.toggle("d-none", !visible)
+        .hidden = !visible
 }
 
 function updateDownloadViewButton() {
@@ -359,10 +359,10 @@ map.createPane("areaSelect").style.zIndex = 460
 class AreaSelectPanel extends L.Control {
     onAdd = () => {
         const div = createElementFromHTML(`
-            <div id="area-select-panel" class="leaflet-bar leaflet-control area-select-panel d-none">
+            <div id="area-select-panel" class="leaflet-bar leaflet-control area-select-panel" hidden>
                 <p class="mb-1">Click along the route to select the area either side of it to download. Right-click or Backspace takes back a point.</p>
-                <p class="mb-2 small area-select-status"></p>
-                <div class="d-flex gap-1">
+                <p class="mb-2 text-xs area-select-status"></p>
+                <div class="flex gap-1">
                     <button type="button" class="btn btn-sm btn-primary area-select-download">Download</button>
                     <button type="button" class="btn btn-sm btn-outline-secondary area-select-undo">Undo</button>
                     <button type="button" class="btn btn-sm btn-outline-secondary area-select-cancel">Cancel</button>
@@ -487,7 +487,7 @@ function updateAreaSelect() {
     button.setAttribute("aria-pressed", String(areaSelecting))
 
     const panel = document.getElementById("area-select-panel")
-    panel.classList.toggle("d-none", !areaSelecting)
+    panel.hidden = !areaSelecting
     if (!areaSelecting) return
 
     const cells = selectedNewCells()
@@ -533,8 +533,8 @@ function updateAreaSelect() {
     updateAreaRubberBand()
 
     const status = panel.querySelector(".area-select-status")
-    status.classList.toggle("text-danger", tooMany)
-    status.classList.toggle("text-body-secondary", !tooMany)
+    status.classList.toggle("text-red-600", tooMany)
+    status.classList.toggle("text-slate-500", !tooMany)
     if (areaPoints.length === 0) status.textContent = "Double-click or press Enter to download, Esc to cancel."
     else if (cells.length === 0) status.textContent = "Everything selected is already downloaded."
     else if (tooMany)

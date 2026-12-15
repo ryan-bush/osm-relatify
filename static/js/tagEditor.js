@@ -65,7 +65,7 @@ export function createTagEditor({
         const colour = entry.value.split(";")[0].trim()
         const valid = colour !== "" && CSS.supports("color", colour)
 
-        swatch.classList.toggle("d-none", !isColour)
+        swatch.hidden = !isColour
         swatch.classList.toggle("colour-swatch-empty", !valid)
         swatch.style.backgroundColor = valid ? colour : ""
         swatch.title = valid ? colour : "Not a colour"
@@ -189,7 +189,7 @@ export function createTagEditor({
             ? "Show fewer tags"
             : `Show all tags (${hiddenCount})`
         // nothing to reveal, but stay available while expanded so the view can be collapsed again
-        toggleButton.classList.toggle("d-none", !showAll && hiddenCount === 0)
+        toggleButton.hidden = !showAll && hiddenCount === 0
         wideElement?.classList.toggle("menu-wide", showAll)
     }
 

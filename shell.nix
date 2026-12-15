@@ -29,6 +29,7 @@ let
     ruff
     biome
     esbuild
+    tailwindcss_4
     coreutils
     findutils
     jq
@@ -37,6 +38,9 @@ let
     # -- Cython
     (writeShellScriptBin "cython-build" "cd cython_lib && python setup.py build_ext --inplace")
     (writeShellScriptBin "cython-clean" "rm -rf cython_lib/build/ cython_lib/*{.c,.html,.so}")
+    # -- Styles: rebuild static/css/style.css from styles/app.css
+    (writeShellScriptBin "css-build" "tailwindcss -i styles/app.css -o static/css/style.css")
+    (writeShellScriptBin "css-watch" "tailwindcss -i styles/app.css -o static/css/style.css --watch")
     # -- Misc
     (writeShellScriptBin "run" ''
       python -m gunicorn main:app \

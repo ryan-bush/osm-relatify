@@ -1,101 +1,88 @@
 {% import '_licenses_modal.jinja2' as licenses_modal with context %}
 {% macro render() %}
-<nav class="navbar navbar-expand-lg py-1">
-    <div class="container-fluid">
+<nav class="navbar flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-slate-200 bg-white px-3 py-1.5">
 
-        <span class="navbar-brand">
-            <img src="/static/img/favicon/256.webp" width="30" class="d-inline-block align-text-top">
-            <a class="link-dark link-underline-opacity-0" href="/">Relatify</a>
-            <span class="navbar-brand-sub">
-                by
-                <a class="link-dark link-offset-1 link-underline-opacity-25 link-underline-opacity-75-hover"
-                    href="https://github.com/ryan-bush" target="_blank">
-                    Ryan Bush</a>,
-                forked from
-                <a class="link-dark link-offset-1 link-underline-opacity-25 link-underline-opacity-75-hover"
-                    href="https://monicz.dev" target="_blank">
-                    Kamil Monicz</a>
-            </span>
+    <span class="flex min-w-0 flex-wrap items-baseline gap-x-2 text-xl">
+        <img src="/static/img/favicon/256.webp" width="30" class="self-center" alt="">
+        <a class="font-medium text-slate-900 hover:no-underline" href="/">Relatify</a>
+        <span class="text-xs text-slate-600">
+            by
+            <a class="text-slate-700 underline decoration-slate-700/25 hover:decoration-slate-700/75"
+                href="https://github.com/ryan-bush" target="_blank">
+                Ryan Bush</a>,
+            forked from
+            <a class="text-slate-700 underline decoration-slate-700/25 hover:decoration-slate-700/75"
+                href="https://monicz.dev" target="_blank">
+                Kamil Monicz</a>
+        </span>
+    </span>
+
+    <button class="btn btn-sm btn-light ml-auto lg:hidden" data-collapse-toggle="#navbar-collapse"
+        aria-controls="navbar-collapse" aria-expanded="false" aria-label="Show links">☰</button>
+
+    <ul id="navbar-collapse"
+        class="flex items-center gap-x-3 text-sm max-lg:order-last max-lg:w-full max-lg:flex-col max-lg:items-start max-lg:hidden max-lg:pb-1">
+        <li>
+            <button class="cursor-pointer text-slate-600 hover:text-slate-900" data-dialog-open="#licenses-modal">Licenses</button>
+        </li>
+        <li class="text-slate-300 max-lg:hidden">・</li>
+        <li>
+            <a class="text-slate-600 hover:text-slate-900" href="https://github.com/ryan-bush/osm-relatify" target="_blank">Contact</a>
+        </li>
+        <li class="text-slate-300 max-lg:hidden">・</li>
+        <li>
+            <a class="text-slate-600 hover:text-slate-900" href="https://github.com/ryan-bush/osm-relatify/wiki" target="_blank">Help &amp; docs</a>
+        </li>
+        <li class="text-slate-300 max-lg:hidden">・</li>
+        <li>
+            <a class="text-slate-600 hover:text-slate-900" href="https://github.com/ryan-bush/osm-relatify/issues" target="_blank">
+                Bug report
+            </a>
+        </li>
+        {% if app_version %}
+        <li class="text-slate-300 max-lg:hidden">・</li>
+        <li>
+            <a id="app-version" class="text-slate-600 hover:text-slate-900"
+                href="https://github.com/ryan-bush/osm-relatify/releases" target="_blank"
+                title="Running version {{ app_version }}">{{ app_version }}</a>
+        </li>
+        {% endif %}
+    </ul>
+
+    <div class="flex min-w-0 flex-wrap items-center justify-end gap-2 text-sm max-lg:w-full lg:ml-auto">
+        {% if overpass_instance_names | length > 1 %}
+        {% set chosen = request.cookies.get(overpass_instance_cookie) %}
+        <select id="overpass-instance" class="form-select form-select-sm w-auto min-w-0 max-lg:mr-auto"
+            data-cookie="{{ overpass_instance_cookie }}"
+            title="Which Overpass instance map data comes from">
+            <option value="">Overpass: automatic</option>
+            {% for name in overpass_instance_names %}
+            <option value="{{ name }}" {{ 'selected' if name == chosen }}>Overpass: {{ name }}</option>
+            {% endfor %}
+        </select>
+        {% endif %}
+
+        {% if not osm_is_live %}
+        <span class="badge badge-warning" title="Uploads go to {{ osm_url }}, not live OpenStreetMap">
+            {{ osm_url | replace('https://', '') }}
+        </span>
+        {% endif %}
+
+        <span class="flex items-center gap-1.5 whitespace-nowrap">
+            {% if user.img.href %}
+            <img class="rounded" src="{{ user.img.href }}" width="28" height="28" alt="Profile picture">
+            {% endif %}
+
+            <a class="text-slate-800" href="{{ osm_url }}/user/{{ user.display_name | urlencode }}" target="_blank">
+                {{ user.display_name }}
+            </a>
         </span>
 
-        <button class="navbar-toggler" data-bs-toggle="collapse" data-bs-target="#navbar-collapse">
-            <span class="navbar-toggler-icon"></span>
-        </button>
-
-        <div id="navbar-collapse" class="collapse navbar-collapse">
-            <ul class="navbar-nav me-auto">
-                <li class="nav-item">
-                    <button class="nav-link" data-bs-toggle="modal" data-bs-target="#licenses-modal">Licenses</button>
-                </li>
-                <li class="nav-item d-none d-lg-inline">
-                    <span class="nav-link px-0">・</span>
-                </li>
-                <li class="nav-item">
-                    <a class="nav-link" href="https://github.com/ryan-bush/osm-relatify" target="_blank">Contact</a>
-                </li>
-                <li class="nav-item d-none d-lg-inline">
-                    <span class="nav-link px-0">・</span>
-                </li>
-                <li class="nav-item">
-                    <a class="nav-link" href="https://github.com/ryan-bush/osm-relatify/wiki" target="_blank">Help &amp; docs</a>
-                </li>
-                <li class="nav-item d-none d-lg-inline">
-                    <span class="nav-link px-0">・</span>
-                </li>
-                <li class="nav-item">
-                    <a class="nav-link" href="https://github.com/ryan-bush/osm-relatify/issues" target="_blank">
-                        Bug report
-                    </a>
-                </li>
-                {% if app_version %}
-                <li class="nav-item d-none d-lg-inline">
-                    <span class="nav-link px-0">・</span>
-                </li>
-                <li class="nav-item">
-                    <a id="app-version" class="nav-link"
-                        href="https://github.com/ryan-bush/osm-relatify/releases" target="_blank"
-                        title="Running version {{ app_version }}">{{ app_version }}</a>
-                </li>
-                {% endif %}
-            </ul>
-        </div>
-
-        <ul class="navbar-nav ms-auto">
-            <li class="nav-item d-flex align-items-center">
-                {% if overpass_instance_names | length > 1 %}
-                {% set chosen = request.cookies.get(overpass_instance_cookie) %}
-                <select id="overpass-instance" class="form-select form-select-sm w-auto me-2"
-                    data-cookie="{{ overpass_instance_cookie }}"
-                    title="Which Overpass instance map data comes from">
-                    <option value="">Overpass: automatic</option>
-                    {% for name in overpass_instance_names %}
-                    <option value="{{ name }}" {{ 'selected' if name == chosen }}>Overpass: {{ name }}</option>
-                    {% endfor %}
-                </select>
-                {% endif %}
-
-                {% if not osm_is_live %}
-                <span class="badge text-bg-warning me-2" title="Uploads go to {{ osm_url }}, not live OpenStreetMap">
-                    {{ osm_url | replace('https://', '') }}
-                </span>
-                {% endif %}
-
-                {% if user.img.href %}
-                <img class="me-1 rounded" src="{{ user.img.href }}" width="28" height="28" alt="Profile picture">
-                {% endif %}
-
-                <a class="me-2 link-dark link-offset-1 link-underline-opacity-0 link-underline-opacity-50-hover"
-                    href="{{ osm_url }}/user/{{ user.display_name | urlencode }}" target="_blank">
-                    {{ user.display_name }}
-                </a>
-
-                <form class="d-inline" method="POST" action="/logout">
-                    <input class="btn btn-sm btn-light" type="submit" value="Logout">
-                </form>
-            </li>
-        </ul>
-
+        <form class="inline" method="POST" action="/logout">
+            <input class="btn btn-sm btn-light" type="submit" value="Logout">
+        </form>
     </div>
+
 </nav>
 {{ licenses_modal.render() }}
 {% endmacro %}

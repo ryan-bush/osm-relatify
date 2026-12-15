@@ -67,9 +67,9 @@ export const routeMasterTagsEdited = () => {
 const setEditing = (next) => {
     editing = next
 
-    tagsTable.classList.toggle("d-none", !editing)
-    tagsControls.classList.toggle("d-none", !editing)
-    tagsActions.classList.toggle("d-none", !editing)
+    tagsTable.hidden = !editing
+    tagsControls.hidden = !editing
+    tagsActions.hidden = !editing
 
     if (editing) tagEditor.load(view.tags)
     else tagEditor.unload()

@@ -61,6 +61,17 @@ Then open <http://localhost:8000> and sign in with your OSM account.
 On startup you should *not* see a warning about `OSM_CLIENT` being unset. If you do,
 `.env` is not being picked up — check it sits next to `main.py`.
 
+### Changing the styles
+
+The page is styled with [Tailwind CSS](https://tailwindcss.com). `static/css/style.css` is
+built from `styles/app.css` and committed, so running the app needs no Node. After changing
+`styles/app.css`, or class names in `templates/` or `static/js/`, rebuild it:
+
+```sh
+npm install
+npm run build:css    # or: npm run watch:css
+```
+
 <details>
 <summary>Using nix instead</summary>
 

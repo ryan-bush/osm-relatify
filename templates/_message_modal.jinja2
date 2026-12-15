@@ -1,18 +1,14 @@
 {% macro render() %}
-<div class="modal fade" id="message-modal" tabindex="-1">
-    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
-        <div class="modal-content">
-
-            <div class="modal-header text-white">
-                <h5 class="modal-title fw-bold"></h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-            </div>
-
-            <div class="modal-body">
-
-            </div>
-
-        </div>
+<dialog class="modal" id="message-modal" aria-labelledby="message-modal-title">
+    <div class="modal-header text-white">
+        <h5 class="modal-title font-bold" id="message-modal-title"></h5>
+        <form method="dialog">
+            <button class="btn-close" aria-label="Close">&times;</button>
+        </form>
     </div>
-</div>
+
+    <div class="modal-body">
+
+    </div>
+</dialog>
 {% endmacro %}

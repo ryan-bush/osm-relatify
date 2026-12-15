@@ -1,0 +1,1001 @@
+/* Source for static/css/style.css. Rebuild with `npm run build:css` after changing this
+   file or any class names in templates/ or static/js/. */
+
+@import "tailwindcss" source(none);
+@source "../templates";
+@source "../static/js";
+
+@layer base {
+  body {
+    @apply bg-white text-slate-800 antialiased;
+  }
+
+  /* Bootstrap left images and icons inline, and a lot of markup (icons inside buttons,
+     beside stop names) is laid out around that */
+  img,
+  svg {
+    display: inline-block;
+  }
+
+  /* the reset's height: auto would otherwise beat the height="…" the markup sizes icons with */
+  img[height] {
+    height: revert-layer;
+  }
+
+  a {
+    @apply text-blue-700 underline-offset-2 hover:underline;
+  }
+
+  input[type="checkbox"],
+  input[type="radio"] {
+    @apply accent-blue-600;
+  }
+
+  pre {
+    @apply font-mono text-sm;
+  }
+}
+
+/* ---------------------------------------------------------------------------------------
+   Components: the handful of building blocks used across templates and the markup the
+   scripts build. Utilities in the markup override these.
+   ------------------------------------------------------------------------------------- */
+
+@layer components {
+  /* buttons */
+
+  .btn {
+    @apply inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-md border border-transparent px-3 py-1.5 text-center text-[0.9375rem] leading-normal font-medium transition-colors select-none no-underline hover:no-underline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-blue-500 disabled:pointer-events-none disabled:opacity-60;
+  }
+
+  .btn-sm {
+    @apply rounded px-2 py-1 text-sm;
+  }
+
+  .btn-primary {
+    @apply bg-blue-600 text-white shadow-xs hover:bg-blue-700;
+  }
+
+  .btn-secondary {
+    @apply bg-slate-500 text-white shadow-xs hover:bg-slate-600;
+  }
+
+  .btn-light {
+    @apply border-slate-200 bg-slate-50 text-slate-800 hover:bg-slate-100;
+  }
+
+  .btn-light.active {
+    @apply border-slate-300 bg-slate-200 inset-shadow-sm;
+  }
+
+  .btn-info {
+    @apply border-sky-300 bg-sky-100 text-sky-900 hover:bg-sky-200;
+  }
+
+  .btn-warning {
+    @apply border-amber-400 bg-amber-300 text-amber-950 hover:bg-amber-400;
+  }
+
+  .btn-outline-primary {
+    @apply border-blue-600 text-blue-700 hover:bg-blue-600 hover:text-white;
+  }
+
+  .btn-outline-secondary {
+    @apply border-slate-300 text-slate-700 hover:bg-slate-100;
+  }
+
+  .btn-outline-danger {
+    @apply border-red-500 text-red-600 hover:bg-red-600 hover:text-white;
+  }
+
+  .btn-link {
+    @apply border-0 font-normal text-blue-700 underline-offset-2 hover:text-blue-900 hover:underline;
+  }
+
+  .btn-group,
+  .btn-group-vertical {
+    @apply relative inline-flex align-middle;
+  }
+
+  .btn-group-vertical {
+    @apply flex-col items-stretch;
+  }
+
+  .btn-group > .btn {
+    @apply relative flex-auto rounded-none;
+  }
+
+  .btn-group > .btn:first-child {
+    @apply rounded-l-md;
+  }
+
+  .btn-group > .btn:last-child {
+    @apply rounded-r-md;
+  }
+
+  .btn-group > .btn:not(:first-child) {
+    @apply -ml-px;
+  }
+
+  .btn-group-vertical > .btn {
+    @apply rounded-none;
+  }
+
+  .btn-group-vertical > .btn:first-child {
+    @apply rounded-t-md;
+  }
+
+  .btn-group-vertical > .btn:last-child {
+    @apply rounded-b-md;
+  }
+
+  .btn-group-vertical > .btn:not(:first-child) {
+    @apply -mt-px;
+  }
+
+  .btn-close {
+    @apply inline-flex size-8 cursor-pointer items-center justify-center rounded-md text-2xl leading-none opacity-70 hover:bg-black/10 hover:opacity-100;
+  }
+
+  /* forms */
+
+  .form-control,
+  .form-select {
+    @apply block w-full rounded-md border border-slate-300 bg-white px-3 py-1.5 text-[0.9375rem] leading-normal text-slate-900 shadow-xs transition-[border-color,box-shadow] outline-none placeholder:text-slate-400 focus:border-blue-500 focus:ring-3 focus:ring-blue-500/20 disabled:bg-slate-100 disabled:text-slate-500;
+  }
+
+  .form-select {
+    @apply appearance-none bg-no-repeat pr-8;
+    background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3e%3cpath fill='none' stroke='%2364748b' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='m2 5 6 6 6-6'/%3e%3c/svg%3e");
+    background-position: right 0.6rem center;
+    background-size: 12px 12px;
+  }
+
+  .form-control-sm,
+  .form-select-sm {
+    @apply rounded px-2 py-1 text-sm;
+  }
+
+  .form-select-sm {
+    @apply pr-7;
+    background-position: right 0.45rem center;
+  }
+
+  .input-group {
+    @apply relative flex w-full items-stretch;
+  }
+
+  .input-group > * {
+    @apply rounded-none;
+  }
+
+  .input-group > :first-child {
+    @apply rounded-l-md;
+  }
+
+  .input-group > :last-child {
+    @apply rounded-r-md;
+  }
+
+  .input-group > :not(:first-child) {
+    @apply -ml-px;
+  }
+
+  .input-group > .form-control,
+  .input-group > .form-select {
+    @apply min-w-0 flex-1 focus:z-10;
+  }
+
+  /* tables */
+
+  .table {
+    @apply mb-4 w-full border-collapse text-left;
+  }
+
+  .table :where(th, td) {
+    @apply border-b border-slate-200 p-2 align-top;
+  }
+
+  .table-sm :where(th, td) {
+    @apply p-1;
+  }
+
+  .table-bordered :where(th, td) {
+    @apply border border-slate-200;
+  }
+
+  /* badges and alerts */
+
+  .badge {
+    @apply inline-block rounded px-1.5 py-0.5 align-baseline text-[0.75em] leading-none font-semibold whitespace-nowrap;
+  }
+
+  .badge-warning {
+    @apply bg-amber-300 text-amber-950;
+  }
+
+  .alert {
+    @apply mb-4 rounded-md border px-4 py-3;
+  }
+
+  .alert-light {
+    @apply border-slate-200 bg-slate-50 text-slate-600;
+  }
+
+  .alert-warning {
+    @apply border-amber-200 bg-amber-50 text-amber-900;
+  }
+
+  /* dropdown menus: a popover, so it is drawn above the scrolling menu instead of being
+     clipped by it; static/js/ui.js places it under its button */
+
+  .dropdown-menu {
+    @apply m-0 min-w-44 rounded-lg border border-slate-200 bg-white py-1 text-left font-sans text-sm font-normal whitespace-nowrap text-slate-700 shadow-lg;
+    inset: auto;
+    position: fixed;
+  }
+
+  .dropdown-item {
+    @apply block w-full cursor-pointer px-3 py-1.5 text-left hover:bg-slate-100;
+  }
+
+  .dropdown-item.active {
+    @apply bg-blue-600 text-white;
+  }
+
+  .dropdown-item-note {
+    @apply text-slate-500;
+  }
+
+  .dropdown-item.active .dropdown-item-note {
+    @apply text-blue-100;
+  }
+
+  .dropdown-header {
+    @apply px-3 pt-1 pb-1.5 text-xs font-semibold tracking-wide text-slate-500 uppercase;
+  }
+
+  .dropdown-divider {
+    @apply my-1 border-slate-200;
+  }
+
+  /* modals: native <dialog> elements, opened with showModal() */
+
+  .modal {
+    @apply m-auto max-h-[calc(100dvh-3.5rem)] w-[calc(100%-2rem)] max-w-lg flex-col overflow-hidden rounded-xl bg-white text-slate-800 shadow-2xl;
+  }
+
+  .modal[open] {
+    @apply flex;
+  }
+
+  .modal::backdrop {
+    @apply bg-slate-900/50;
+  }
+
+  .modal-header {
+    @apply flex shrink-0 items-center justify-between gap-4 border-b border-slate-200 px-5 py-3;
+  }
+
+  .modal-title {
+    @apply text-lg font-semibold;
+  }
+
+  .modal-body {
+    @apply overflow-y-auto px-5 py-4;
+  }
+
+  /* an indeterminate progress bar */
+
+  .progress {
+    @apply h-2 overflow-hidden rounded-full bg-slate-200;
+  }
+
+  .progress-bar {
+    @apply h-full w-full bg-blue-600;
+    background-image: linear-gradient(45deg, rgb(255 255 255 / 0.2) 25%, transparent 25%, transparent 50%, rgb(255 255 255 / 0.2) 50%, rgb(255 255 255 / 0.2) 75%, transparent 75%, transparent);
+    background-size: 1rem 1rem;
+    animation: progress-stripes 1s linear infinite;
+  }
+}
+
+@keyframes progress-stripes {
+  from {
+    background-position-x: 1rem;
+  }
+}
+
+/* ---------------------------------------------------------------------------------------
+   The application's own styles
+   ------------------------------------------------------------------------------------- */
+
+@layer components {
+  .homepage a {
+    text-decoration: unset;
+  }
+
+  .container-full-screen {
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    height: 100dvh;
+  }
+
+  .map-wrapper {
+    position: relative;
+    flex-grow: 1;
+  }
+
+  #map {
+    height: 100%;
+  }
+
+  .popup-sm .btn {
+    border-radius: 12px;
+  }
+
+  .popup-sm .btn div {
+    line-height: 1;
+  }
+
+  .popup-sm .btn:not(:first-child) {
+    border-left: 1px solid #ddd;
+  }
+
+  .new-stop-form label {
+    display: block;
+    font-size: 0.85em;
+    margin-bottom: 0.45rem;
+  }
+
+  .new-stop-title {
+    font-weight: bold;
+    margin-bottom: 0.4rem;
+  }
+
+  .new-stop-form .new-stop-check {
+    display: flex;
+    align-items: baseline;
+    gap: 0.35rem;
+    font-size: 0.8em;
+    margin-bottom: 0.45rem;
+  }
+
+  .new-stop-form .new-stop-check input:disabled + span {
+    @apply text-slate-500;
+  }
+
+  .new-stop-tags {
+    font-size: 0.8em;
+    margin-bottom: 0.5rem;
+  }
+
+  .new-stop-tags summary {
+    cursor: pointer;
+    margin-bottom: 0.3rem;
+  }
+
+  /* a stop with many tags scrolls rather than making the form taller than the map */
+  .new-stop-tags-body {
+    max-height: 40vh;
+    overflow-y: auto;
+  }
+
+  .edit-stop-form {
+    width: 250px;
+    font-size: 0.9em;
+  }
+
+  /* the full list needs room for an editable key and value on every row */
+  .edit-stop-form.menu-wide {
+    width: 380px;
+  }
+
+  .edit-stop-form .table-tags .key {
+    width: 40%;
+    word-break: break-all;
+  }
+
+  /* a stop with many tags scrolls rather than making the form taller than the map */
+  .edit-stop-tags {
+    max-height: 40vh;
+    overflow-y: auto;
+    margin-bottom: 0.25rem;
+  }
+
+  .new-stop-nearby {
+    @apply mb-2 rounded bg-amber-50 px-2 py-1 text-[0.8em] text-amber-900 ring-1 ring-amber-200;
+  }
+
+  .new-stop-naptan {
+    @apply mb-2 rounded bg-slate-100 px-2 py-1 text-[0.8em] text-slate-700 ring-1 ring-slate-200;
+  }
+
+  /* a NaPTAN stop that OSM does not have yet */
+  .naptan-stop-icon {
+    filter: grayscale(1) contrast(0.8);
+    outline: 2px dashed #6c7a89;
+    outline-offset: 1px;
+    border-radius: 50%;
+  }
+
+  /* a stop in OSM that NaPTAN tags will be added to on upload */
+  .bus-stop-tags-added {
+    filter: drop-shadow(0 0 2px #2f7bd8) drop-shadow(0 0 2px #2f7bd8);
+  }
+
+  .naptan-tags-table td {
+    font-size: 0.8em;
+    padding: 0.1rem 0.3rem;
+    word-break: break-word;
+  }
+
+  .naptan-tags-table td.key {
+    font-family: monospace;
+    white-space: nowrap;
+  }
+
+  .all-tags-heading {
+    font-size: 0.8em;
+    font-weight: bold;
+    margin-bottom: 0.2rem;
+  }
+
+  .all-tags-empty {
+    @apply mb-2 text-[0.8em] text-slate-500;
+  }
+
+  /* a stop whose NaPTAN disagreement is still waiting on a decision */
+  .bus-stop-naptan-undecided {
+    filter: drop-shadow(0 0 3px #dc3545) drop-shadow(0 0 3px #dc3545);
+  }
+
+  .naptan-diff {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.3rem;
+    margin-bottom: 0.6rem;
+  }
+
+  .naptan-diff-key {
+    grid-column: 1 / -1;
+    font-family: monospace;
+    font-size: 0.8em;
+    word-break: break-word;
+  }
+
+  .naptan-diff-choice {
+    @apply flex-col items-start whitespace-normal;
+    text-align: left;
+    line-height: 1.2;
+    padding: 0.25rem 0.4rem;
+  }
+
+  .naptan-diff-side {
+    font-size: 0.7em;
+    opacity: 0.75;
+  }
+
+  .naptan-diff-value {
+    font-size: 0.8em;
+    word-break: break-word;
+  }
+
+  /* a stop that exists only in the browser until upload */
+  .bus-stop-new {
+    filter: drop-shadow(0 0 2px #e0a800) drop-shadow(0 0 2px #e0a800);
+  }
+
+  .stop-new-badge {
+    font-size: 0.65em;
+    vertical-align: middle;
+  }
+
+  #menu {
+    @apply absolute top-2.5 left-2.5 z-[1000] max-h-[calc(100%-20px)] max-w-[400px] overflow-y-auto rounded-lg border border-slate-200 bg-white/90 shadow-lg backdrop-blur-sm transition-colors hover:bg-white;
+  }
+
+  /* The full tag list puts an editable key and value on every row, which the width that
+     suits the rest of the menu leaves no room for. Never wider than the window, so it
+     stays usable on a phone. */
+  #menu.menu-wide {
+    /* width, not max-width: the menu sizes to its content, so a cap alone would leave the
+       value boxes as cramped as before */
+    width: min(680px, calc(100vw - 20px));
+    max-width: none;
+  }
+
+  /* the menu sizes to its content, so the summary grows only as far as its longest stop
+     name needs */
+  #menu.menu-summary {
+    max-width: min(560px, calc(100vw - 20px));
+  }
+
+  #menu.menu-wide .table-tags .key {
+    /* the keys are the short half; the value is what needs the room */
+    width: 1%;
+    white-space: nowrap;
+  }
+
+  #menu .title {
+    @apply m-0 border-b border-slate-200 bg-slate-50 py-2 pr-4.5 pl-3.5 text-lg font-medium;
+  }
+
+  #menu .body {
+    padding: 12px 14px;
+  }
+
+  .btn-link {
+    line-height: 1;
+  }
+
+  .btn-load {
+    padding: 0;
+    min-height: calc(0.375rem * 2 + 1.5em);
+  }
+
+  .separator-or {
+    @apply flex items-center text-[0.8rem] text-slate-400;
+  }
+
+  .separator-or::before,
+  .separator-or::after {
+    @apply flex-1 border-t border-slate-200;
+    content: "";
+  }
+
+  .separator-or span {
+    padding: 0 0.5rem;
+  }
+
+  .table-tags {
+    font-size: 0.9em;
+  }
+
+  .table-tags .key {
+    @apply font-mono font-bold text-slate-700;
+  }
+
+  .table-tags td {
+    vertical-align: middle;
+  }
+
+  .table-tags .remove {
+    width: 1%;
+    text-align: center;
+  }
+
+  /* the inputs should read as table cells until they are focused */
+  .table-tags input,
+  .table-tags select {
+    width: 100%;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background-color: transparent;
+    box-shadow: none;
+    font-size: inherit;
+    line-height: inherit;
+  }
+
+  /* keep the dropdown caret; only the background colour is cleared above */
+  .table-tags select {
+    padding-right: 1.2rem;
+    background-position: right center;
+  }
+
+  .table-tags .value-field {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+  }
+
+  .table-tags .colour-swatch {
+    flex: none;
+    width: 1em;
+    height: 1em;
+    border: 1px solid rgb(0 0 0 / 0.35);
+    border-radius: 2px;
+  }
+
+  .table-tags .colour-swatch-empty {
+    border-style: dashed;
+  }
+
+  .table-tags .key input {
+    font-family: monospace;
+    font-weight: bold;
+  }
+
+  .table-tags input:focus,
+  .table-tags select:focus {
+    outline: 0;
+    box-shadow: none;
+    background-color: #fffbe6;
+  }
+
+  .table-tags input:disabled,
+  .table-tags select:disabled {
+    @apply bg-transparent text-slate-500;
+  }
+
+  .table-tags .tag-locked {
+    opacity: 0.65;
+  }
+
+  .table-tags .tag-modified .key,
+  .table-tags .tag-modified .key input {
+    @apply text-blue-600;
+  }
+
+  .table-tags .tag-modified td:first-child {
+    @apply border-l-2 border-l-blue-600;
+  }
+
+  .table-tags .tag-duplicate td {
+    @apply bg-red-100;
+  }
+
+  #edit-route-master {
+    @apply rounded-md bg-slate-100 py-1.5 pr-1.5 pl-2.5 text-sm;
+  }
+
+  .route-master-title {
+    font-weight: 600;
+  }
+
+  .route-master-heading {
+    margin-top: 0.25em;
+  }
+
+  .route-master-id {
+    @apply text-slate-500;
+  }
+
+  .route-master-note {
+    @apply text-slate-600;
+  }
+
+  .route-master-note::before {
+    content: "🛈 ";
+  }
+
+  .route-master-routes {
+    @apply list-disc;
+    margin: 0.25em 0 0;
+    padding-left: 1.25em;
+  }
+
+  .route-master-route-current {
+    font-weight: 600;
+  }
+
+  .master-name {
+    font-weight: 600;
+    margin-bottom: 0.25em;
+  }
+
+  .master-route {
+    @apply mb-2 rounded-md border border-slate-200 px-2 py-1.5 text-sm;
+  }
+
+  .master-route-done {
+    @apply bg-slate-100;
+  }
+
+  .master-route-name {
+    font-weight: 600;
+  }
+
+  .master-route-ends {
+    @apply text-slate-600;
+  }
+
+  .master-route-actions {
+    display: flex;
+    gap: 0.75em;
+    align-items: center;
+    margin-top: 0.35em;
+  }
+
+  .master-route-id {
+    @apply text-slate-500;
+  }
+
+  .route-master-block:not(:first-of-type) {
+    @apply mt-2 border-t border-slate-200 pt-2;
+  }
+
+  .route-master-pending {
+    border-top-style: dashed;
+  }
+
+  .route-master-actions {
+    display: flex;
+    gap: 0.75em;
+    align-items: center;
+    margin-top: 0.25em;
+  }
+
+  .route-master-actions .form-select {
+    margin-bottom: 0.25em;
+  }
+
+  .warning {
+    @apply flex items-center justify-between rounded-md border border-dashed border-transparent bg-slate-100 py-1.5 pr-1.5 pl-2.5;
+  }
+
+  .warning:not(:last-child) {
+    margin-bottom: 0.5em;
+  }
+
+  .warning-message::before {
+    content: "🛈 ";
+  }
+
+  .warning-LOW {
+    @apply text-orange-600;
+  }
+
+  .warning-HIGH {
+    @apply border-red-500 text-red-600;
+  }
+
+  .warning-UNCHANGED {
+    @apply text-indigo-600;
+  }
+
+  .warning-none {
+    @apply text-center text-slate-600 italic;
+  }
+
+  .warning-none::before {
+    content: unset;
+  }
+
+  .warning .btn.primary {
+    font-size: 0.8em;
+    padding: 0.2em 0.8em;
+  }
+
+  .warning .btn.secondary {
+    font-size: 0.7em;
+    padding: 0.08em 0.8em;
+  }
+
+  /* An instance behind the latest release says so where the version already sits, in the
+     navbar, rather than in a banner someone has to close. */
+  #app-version.app-version-outdated {
+    @apply rounded bg-red-100 px-2 font-semibold text-red-800;
+  }
+
+  #licenses-modal tbody pre {
+    margin-bottom: 0;
+  }
+
+  .route-summary-item {
+    display: flex;
+    align-items: center;
+    padding-bottom: 0.35em;
+    cursor: pointer;
+  }
+
+  .route-summary-item-checked {
+    font-weight: bold;
+  }
+
+  .route-summary-item:hover .stop-name {
+    text-decoration: underline;
+  }
+
+  .route-summary-item:last-child {
+    margin-bottom: 0.15em;
+  }
+
+  .route-summary-item .stop-icon {
+    margin-right: 0.5em;
+  }
+
+  .route-summary-item .stop-info {
+    /* the letters and zoom button stay on one line beside the name */
+    white-space: nowrap;
+    font-family: monospace;
+    font-weight: bold;
+    margin-left: auto;
+  }
+
+  .route-summary-item .stop-info > :first-child {
+    margin-left: 0.4em;
+  }
+
+  .route-summary-item .stop-info > * {
+    padding: 0 0.1em;
+  }
+
+  .route-summary-item .stop-info-platform {
+    color: #22a;
+  }
+
+  .route-summary-item .stop-info-stop {
+    color: #2a2;
+  }
+
+  .route-summary-item .stop-info-area {
+    color: #a52;
+  }
+
+  .route-summary-item .stop-info-naptan {
+    color: #726;
+  }
+
+  .route-summary-item .stop-info-zoom {
+    @apply text-slate-600 hover:text-black;
+    line-height: 1;
+    margin-left: 0.25em;
+    vertical-align: -0.15em;
+  }
+
+  .route-summary-item .stop-drag {
+    @apply text-slate-400 hover:text-black;
+    cursor: grab;
+    padding: 0 0.35em 0 0;
+    user-select: none;
+    touch-action: none;
+  }
+
+  .route-summary-item-dragging {
+    opacity: 0.4;
+  }
+
+  /* where the stop being dragged will go */
+  .route-summary-drop-before {
+    box-shadow: inset 0 2px 0 var(--color-blue-600);
+  }
+
+  .route-summary-drop-after {
+    box-shadow: inset 0 -2px 0 var(--color-blue-600);
+  }
+
+  .route-summary-pending {
+    opacity: 0.5;
+  }
+
+  .route-summary-item .stop-role-badge {
+    @apply text-[0.75em] whitespace-nowrap text-slate-500;
+  }
+
+  .route-summary-item .stop-menu-btn {
+    @apply font-bold text-slate-600 no-underline hover:text-black;
+    line-height: 1;
+    margin-left: 0.2em;
+  }
+
+  .digit {
+    font-family: monospace;
+    font-weight: bold;
+  }
+
+  .download-bar {
+    padding: 0.1em 0.5em 0.5em;
+    background: white;
+  }
+
+  .travel-marker {
+    color: #7b2ff7;
+    filter: drop-shadow(0 0 1px white) drop-shadow(0 0 1px white);
+  }
+
+  .travel-either {
+    font-size: 1.25rem;
+    line-height: 24px;
+  }
+
+  /* selecting an area to download along a line */
+  .area-select-overlay {
+    position: absolute;
+    inset: 0;
+    z-index: 450;
+    cursor: crosshair;
+  }
+
+  .area-select-panel {
+    max-width: 300px;
+    padding: 0.5em;
+    background: white;
+  }
+
+  /* ANIMATION */
+
+  .animation-container {
+    position: relative;
+    width: 100%;
+    overflow: hidden;
+    background: #333;
+    border-radius: 2px;
+    border: 1px solid #222;
+  }
+
+  .animation-container .animation-bus {
+    position: absolute;
+    top: -0.65em;
+    left: 0;
+    transform: scaleX(-1);
+    animation: bus-move 3s linear infinite;
+  }
+
+  .animation-container .animation-bus .emoji {
+    font-size: 1.5em;
+  }
+
+  .animation-container .road {
+    position: absolute;
+    top: calc(0.5em + 3px);
+    width: 100%;
+    border-bottom: 2px dashed #fff;
+  }
+
+  .animation-container .upper-text {
+    position: absolute;
+    top: 0;
+    font-size: 0.8em;
+    font-weight: bold;
+    background: #333;
+    padding: 0 0.3em;
+  }
+}
+
+@keyframes bus-move {
+  0% {
+    left: 0;
+    transform: scaleX(-1);
+  }
+
+  50% {
+    left: calc(100% - 1.8em);
+    transform: scaleX(-1);
+  }
+
+  51% {
+    left: calc(100% - 1.8em);
+    transform: scaleX(1);
+  }
+
+  99% {
+    left: 0;
+    transform: scaleX(1);
+  }
+
+  100% {
+    left: 0;
+    transform: scaleX(-1);
+  }
+}
+
+/* ---------------------------------------------------------------------------------------
+   Leaflet overrides. leaflet.css is not in a cascade layer, so it beats anything in one
+   whatever the selector; these have to stay outside the layers too.
+   ------------------------------------------------------------------------------------- */
+
+.popup-sm .leaflet-popup-content {
+  margin: 0;
+}
+
+.popup-form .leaflet-popup-content {
+  margin: 0.6rem 0.7rem;
+}
+
+/* a stop with many tags scrolls rather than running off the map */
+.popup-tags .leaflet-popup-content {
+  max-height: 60vh;
+  overflow-y: auto;
+}
+
+.leaflet-div-icon {
+  background: unset;
+  border: unset;
+}
+
+.leaflet-bar a.area-select-active,
+.leaflet-bar a.area-select-active:hover {
+  background: var(--color-blue-100);
+}

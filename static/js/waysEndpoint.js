@@ -118,19 +118,19 @@ export function showContextMenu(e, way) {
 
     let uTurnButton
     if (fromOsm) {
-        uTurnButton = `<button class="btn btn-sm btn-light d-flex flex-column align-items-center" id="ep-u-turn"
+        uTurnButton = `<button class="btn btn-sm btn-light flex flex-col items-center" id="ep-u-turn"
                                disabled title="This end is tagged highway=turning_circle in OpenStreetMap">
                            ${U_TURN_ICON}
                            <div>Turning circle</div>
                        </button>`
     } else if (unusable) {
-        uTurnButton = `<button class="btn btn-sm btn-light d-flex flex-column align-items-center" id="ep-u-turn"
+        uTurnButton = `<button class="btn btn-sm btn-light flex flex-col items-center" id="ep-u-turn"
                                disabled title="A oneway cannot be driven back the way it was entered">
                            ${U_TURN_ICON}
                            <div>No U-turn</div>
                        </button>`
     } else {
-        uTurnButton = `<button class="btn btn-sm btn-light d-flex flex-column align-items-center" id="ep-u-turn">
+        uTurnButton = `<button class="btn btn-sm btn-light flex flex-col items-center" id="ep-u-turn">
                            ${U_TURN_ICON}
                            <div>${allowed ? "<b>Disallow</b> U-turn" : "Allow <b>U-turn</b>"}</div>
                        </button>`
@@ -141,14 +141,14 @@ export function showContextMenu(e, way) {
     const travel = getTravel(way)
     const heading = headingAt(way, e.latlng)
     const travelButton = (value, label, arrowHeading) =>
-        `<button class="btn btn-sm btn-light d-flex flex-column align-items-center${travel === value ? " active" : ""}"
+        `<button class="btn btn-sm btn-light flex flex-col items-center${travel === value ? " active" : ""}"
                  data-travel="${value}" title="${label}">
              ${arrowHeading === null ? '<span class="travel-either">⇅</span>' : arrowSvg(arrowHeading, 24)}
              <div>${label}</div>
          </button>`
     const travelButtons = way.oneway
         ? ""
-        : `<div class="btn-group text-center mt-1 w-100">
+        : `<div class="btn-group text-center mt-1 w-full">
                ${travelButton("forward", travel === "forward" ? "<b>Only</b> this way" : "Only this way", heading)}
                ${travelButton("backward", travel === "backward" ? "<b>Only</b> this way" : "Only this way", (heading + 180) % 360)}
                ${travel ? travelButton("", "Either way", null) : ""}
@@ -158,15 +158,15 @@ export function showContextMenu(e, way) {
         content: `
             <div class="btn-group text-center">
                 ${uTurnButton}
-                <button class="btn btn-sm btn-light d-flex flex-column align-items-center" id="ep-set-start">
+                <button class="btn btn-sm btn-light flex flex-col items-center" id="ep-set-start">
                     <img class="mb-1" src="/static/img/start.webp" width="24" alt="Start icon">
                     <div>Set <b>START</b></div>
                 </button>
-                <button class="btn btn-sm btn-light d-flex flex-column align-items-center" id="ep-set-stop">
+                <button class="btn btn-sm btn-light flex flex-col items-center" id="ep-set-stop">
                     <img class="mb-1" src="/static/img/finish.webp" width="24" alt="Finish icon">
                     <div>Set <b>END</b></div>
                 </button>
-                <button class="btn btn-sm btn-light d-flex flex-column align-items-center" id="ep-open-osm">
+                <button class="btn btn-sm btn-light flex flex-col items-center" id="ep-open-osm">
                     <img class="mb-1" src="/static/img/brands/openstreetmap.webp" width="24" alt="OpenStreetMap logo">
                     <div>Inspect</div>
                 </button>

@@ -193,10 +193,10 @@ new OsmButton({ position: "topright" }).addTo(map)
 class DownloadBar extends L.Control {
     onAdd = () => {
         const div = createElementFromHTML(`
-            <div id="download-bar" class="leaflet-bar leaflet-control leaflet-control-custom download-bar d-none">
+            <div id="download-bar" class="leaflet-bar leaflet-control leaflet-control-custom download-bar" hidden>
                 <p class="mb-0">Downloading map data...</p>
-                <div class="progress" style="height:8px">
-                    <div class="progress-bar progress-bar-striped progress-bar-animated" style="width:100%"></div>
+                <div class="progress mt-1">
+                    <div class="progress-bar"></div>
                 </div>
             </div>`)
 
@@ -212,9 +212,9 @@ export const showDownloadBar = (message = "Downloading map data...") => {
     const bar = document.getElementById("download-bar")
 
     bar.querySelector("p").textContent = message
-    bar.classList.remove("d-none")
+    bar.hidden = false
 }
 
 export const hideDownloadBar = () => {
-    document.getElementById("download-bar").classList.add("d-none")
+    document.getElementById("download-bar").hidden = true
 }
