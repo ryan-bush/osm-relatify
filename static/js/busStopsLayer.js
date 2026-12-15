@@ -4,10 +4,10 @@ import {
     buildNaptanLink,
     buildStopAreaForm,
     buildStopPositionForm,
+    buildNewStopForm,
     buildTagFillForm,
-    clearBusStopsPopup,
+    newStopTitle,
     renderTagSections,
-    showNewStopForm,
 } from "./busStopsContext.js"
 import { clearStopPanel, showStopPanel } from "./stopPanel.js"
 import {
@@ -101,11 +101,18 @@ let selectedKey = null
 // the NaPTAN records near each stop the sidebar has shown, by key; null while loading
 const naptanRecords = new Map()
 
+// A stop that is not in OSM yet, shown in the sidebar in place of a selected one: one
+// being placed where the map was right-clicked ("place"), one being added from a NaPTAN
+// record ("naptan"), or one placed earlier in this session ("new").
+let draft = null
+
 const stopKey = (stop) => `${stop.type},${stop.id}`
 
 const naptanStopsLayer = L.layerGroup().addTo(map)
 const inactiveBusStopsLayer = L.layerGroup().addTo(map)
 const activeBusStopsLayer = L.layerGroup().addTo(map)
+// a ring round where a draft stop is, or is going
+const draftLayer = L.layerGroup().addTo(map)
 
 // the radius bus_collection_builder.py groups stops within (BUS_COLLECTION_SEARCH_AREA);
 // a new stop closer than this to another is most likely a duplicate of it
@@ -174,6 +181,8 @@ export function processBusStopData(fetchData) {
         naptanTagSuggestions = new Map()
         naptanMatched = new Map()
         selectedKey = null
+        draft = null
+        draftLayer.clearLayers()
         naptanRecords.clear()
         setExistingStopAreas([])
         clearNewStops()
@@ -185,7 +194,6 @@ export function processBusStopData(fetchData) {
 }
 
 function onBusStopDataChanged() {
-    clearBusStopsPopup()
     updateBusStopsVisibility()
     refreshStopPanel()
     requestCalcBusRoute()
@@ -514,7 +522,6 @@ function unfollowRename(collection) {
 }
 
 function onStopEditsChanged() {
-    clearBusStopsPopup()
     refreshDerivedNames()
     updateBusStopsVisibility()
     refreshStopPanel()
@@ -608,7 +615,6 @@ export function refreshStopPositionDirections() {
 }
 
 function onStopPositionsChanged(collection, previousMembers) {
-    clearBusStopsPopup()
     // before the redraw, so the stop area is settled by the time the panel offers it again
     refreshNewStops()
     followStopAreaMembers(collection, previousMembers)
@@ -670,7 +676,6 @@ function tagSections(collection) {
 }
 
 function onTagAdditionsChanged() {
-    clearBusStopsPopup()
     refreshDerivedNames()
     updateBusStopsVisibility()
     refreshStopPanel()
@@ -945,7 +950,6 @@ function shownNames(members, collections) {
 }
 
 function onStopAreasChanged() {
-    clearBusStopsPopup()
     updateBusStopsVisibility()
     refreshStopPanel()
     // a stop area is a change of its own, even when the route itself is untouched
@@ -1010,7 +1014,8 @@ export function undecidedDisagreementStops() {
 // ---------------------------------------------------------------------------------------
 
 export function selectStop(stop) {
-    clearBusStopsPopup()
+    draft = null
+    draftLayer.clearLayers()
     selectedKey = stopKey(stop)
     updateBusStopsVisibility()
     refreshStopPanel()
@@ -1045,6 +1050,13 @@ function partContent(...elements) {
 }
 
 function refreshStopPanel() {
+    // A draft is a form being filled in, which a redraw would empty; it is redrawn only
+    // when it is opened, and dropped here only once the stop it is for has gone.
+    if (draft) {
+        if (draft.kind === "new" && !newStopCollections().some((entry) => entry.platform === draft.stop)) closeDraft()
+        return
+    }
+
     const collection = selectedKey ? findCollection(selectedKey) : null
     if (!collection) {
         selectedKey = null
@@ -1281,50 +1293,94 @@ function findNearbyStop(latLng, except) {
 
 map.on("contextmenu", (e) => {
     if (!canAddStops()) return
+    openDraft({ kind: "place", latLng: [e.latlng.lat, e.latlng.lng] })
+})
 
-    const latLng = [e.latlng.lat, e.latlng.lng]
+function openDraft(next) {
+    selectedKey = null
+    draft = next
+    updateBusStopsVisibility()
+    showDraft()
+}
 
+function closeDraft() {
+    draft = null
+    draftLayer.clearLayers()
+    refreshStopPanel()
+}
+
+// Saving a draft stop shows the stop it made, to check it over or change it again.
+function showNewStop(stop) {
+    syncNewStops()
+    openDraft({ kind: "new", stop: stop, latLng: stop.latLng })
+}
+
+function showDraft() {
+    const { kind, stop = null, naptanStop = null } = draft
+    const latLng = stop?.latLng ?? draft.latLng
     const placement = planStopPosition(latLng, waysData)
 
-    showNewStopForm(e.latlng, {
-        nearby: findNearbyStop(latLng, null),
+    draftLayer.clearLayers()
+    L.circleMarker(latLng, {
+        radius: 16,
+        weight: 3,
+        color: "#2563eb",
+        fill: false,
+        interactive: false,
+    }).addTo(draftLayer)
+
+    const form = buildNewStopForm({
+        stop: stop,
+        tags: naptanStop?.tags ?? null,
+        nearby: findNearbyStop(latLng, stop),
         routeType: relationTags?.route,
         stopPosition: {
             available: Boolean(placement),
-            checked: true,
+            // asked of the store for a stop placed already: it does not carry its own
+            checked: stop ? hasStopPosition(stop) : true,
             direction: placement && travelDirectionOn(placement.segmentId),
         },
         onSave: (tags, wantStopPosition) => {
             const chosen = stopPositionFor(latLng, wantStopPosition)
-            addNewStop(latLng, tags, chosen, directionFor(chosen))
-            syncNewStops()
-        },
-    })
-})
-
-function editNewStop(e, stop) {
-    const editPlacement = planStopPosition(stop.latLng, waysData)
-
-    showNewStopForm(e.latlng, {
-        stop: stop,
-        nearby: findNearbyStop(stop.latLng, stop),
-        routeType: relationTags?.route,
-        stopPosition: {
-            available: Boolean(editPlacement),
-            // asked of the store: a new stop does not carry its stop position itself
-            checked: hasStopPosition(stop),
-            direction: editPlacement && travelDirectionOn(editPlacement.segmentId),
-        },
-        onSave: (tags, wantStopPosition) => {
-            const chosen = stopPositionFor(stop.latLng, wantStopPosition)
-            updateNewStop(stop, tags, chosen, directionFor(chosen))
-            syncNewStops()
+            if (stop) {
+                updateNewStop(stop, tags, chosen, directionFor(chosen))
+                showNewStop(stop)
+            } else {
+                showNewStop(addNewStop([...latLng], tags, chosen, directionFor(chosen)))
+            }
         },
         onDelete: () => {
             removeNewStop(stop)
+            draft = null
+            draftLayer.clearLayers()
             syncNewStops()
         },
     })
+
+    // the form's own "All tags" lists what the stop will carry on upload
+    const parts = [{ id: "new-stop", title: "Details", content: partContent(form) }]
+
+    showStopPanel({
+        key: stop ? stopKey(stop) : `draft:${kind}:${naptanStop?.atcoCode ?? latLng.join(",")}`,
+        title: stop ? stop.name || newStopTitle(stop) : newStopTitle(null, naptanStop?.tags),
+        meta: stop
+            ? "new stop · created on upload · drag it on the map to move it"
+            : kind === "naptan"
+              ? `In NaPTAN, missing from OSM · ${naptanStop.atcoCode}`
+              : "Where the map was right-clicked",
+        onClose: closeDraft,
+        parts: parts,
+        actions: [
+            {
+                label: "Zoom to",
+                title: "Centre the map on this stop",
+                onClick: () => map.setView(latLng, Math.max(map.getZoom(), 18)),
+            },
+        ],
+    })
+
+    // a stop being added is named first; one already placed is only being looked at
+    if (!stop) form.elements.name.focus({ preventScroll: true })
 }
 
 function addNaptanStopsToLayer() {
@@ -1351,26 +1407,7 @@ function addNaptanStopsToLayer() {
                 offset: [0, -10],
             })
 
-            const suggest = () => {
-                const naptanPlacement = planStopPosition(naptanStop.latLng, waysData)
-
-                showNewStopForm(L.latLng(naptanStop.latLng), {
-                    tags: naptanStop.tags,
-                    nearby: findNearbyStop(naptanStop.latLng, null),
-                    routeType: relationTags?.route,
-                    stopPosition: {
-                        available: Boolean(naptanPlacement),
-                        checked: true,
-                        direction: naptanPlacement && travelDirectionOn(naptanPlacement.segmentId),
-                    },
-                    onSave: (tags, wantStopPosition) => {
-                        const latLng = [...naptanStop.latLng]
-                        const chosen = stopPositionFor(latLng, wantStopPosition)
-                        addNewStop(latLng, tags, chosen, directionFor(chosen))
-                        syncNewStops()
-                    },
-                })
-            }
+            const suggest = () => openDraft({ kind: "naptan", naptanStop: naptanStop, latLng: naptanStop.latLng })
 
             marker.on("click", suggest)
             marker.on("contextmenu", suggest)
@@ -1401,10 +1438,13 @@ function addNewStopToLayer(stop) {
             const moved = hasStopPosition(stop) ? stopPositionFor(latLng, true) : null
             moveNewStop(stop, latLng, moved, directionFor(moved))
             syncNewStops()
+            // the stop position and the stops nearby are worked out afresh for the new place
+            if (draft?.stop === stop) openDraft({ kind: "new", stop: stop, latLng: stop.latLng })
         })
 
-        marker.on("click", (e) => editNewStop(e, stop))
-        marker.on("contextmenu", (e) => editNewStop(e, stop))
+        const show = () => openDraft({ kind: "new", stop: stop, latLng: stop.latLng })
+        marker.on("click", show)
+        marker.on("contextmenu", show)
 
         if (node) addStopPositionToLayer(stop.latLng, node, group)
     })

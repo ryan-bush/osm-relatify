@@ -1936,13 +1936,6 @@
 .popup-sm .leaflet-popup-content {
   margin: 0;
 }
-.popup-form .leaflet-popup-content {
-  margin: 0.6rem 0.7rem;
-}
-.popup-tags .leaflet-popup-content {
-  max-height: 60vh;
-  overflow-y: auto;
-}
 .leaflet-div-icon {
   background: unset;
   border: unset;

@@ -1,16 +1,7 @@
-import { map } from "./map.js"
 import { createTagEditor } from "./tagEditor.js"
 
-// The map popup for placing a new stop, or changing one placed in this session. A stop
-// already in OSM is shown in the sidebar instead, built from the functions further down.
-let popup = null
-
-export function clearBusStopsPopup() {
-    if (popup) {
-        popup.removeFrom(map)
-        popup = null
-    }
-}
+// The forms of the sidebar's "Bus stop" section. Each builds its part and hands back the
+// element; busStopsLayer.js decides what to show and draws it again after every change.
 
 const FORM_KEYS = ["name", "local_ref", "shelter", "bench"]
 
@@ -37,23 +28,29 @@ const yesNoOptions = `
     <option value="yes">Yes</option>
     <option value="no">No</option>`
 
+// What the sidebar calls the stop the new stop form is for.
+export const newStopTitle = (stop, tags) =>
+    stop ? "New bus stop" : tags?.["naptan:AtcoCode"] ? "Add this stop from NaPTAN" : "Add a bus stop here"
+
 // Adds a new stop when `stop` is null, starting from `tags` if given, otherwise edits
 // that pending stop. Tags the form has no field for, such as naptan:*, are kept.
 // `stopPosition` is { available, checked }; onSave is given the tags and whether a stop
 // position on the road was asked for.
-export function showNewStopForm(
-    latlng,
-    { stop = null, tags = null, nearby = null, stopPosition = null, routeType = null, onSave, onDelete = null },
-) {
-    clearBusStopsPopup()
-
+export function buildNewStopForm({
+    stop = null,
+    tags = null,
+    nearby = null,
+    stopPosition = null,
+    routeType = null,
+    onSave,
+    onDelete = null,
+}) {
     const initialTags = stop?.tags ?? tags ?? {}
     const atcoCode = initialTags["naptan:AtcoCode"]
 
     const form = document.createElement("form")
     form.className = "new-stop-form"
     form.innerHTML = `
-        <div class="new-stop-title">${stop ? "New bus stop" : atcoCode ? "Add this stop from NaPTAN" : "Add a bus stop here"}</div>
         <div class="new-stop-naptan" hidden></div>
         <label>Name
             <input class="form-control form-control-sm" name="name" maxlength="255" required pattern=".*\\S.*">
@@ -118,9 +115,6 @@ export function showNewStopForm(
         notice.hidden = false
     }
 
-    // Leaflet pans and zooms the map on arrow and +/- keys, which would swallow them here
-    L.DomEvent.on(form, "keydown", L.DomEvent.stopPropagation)
-
     // what the stop carries as the form stands: the tags it came with, minus the ones
     // the form owns, plus whatever those fields now say
     function collectTags() {
@@ -156,27 +150,14 @@ export function showNewStopForm(
 
     form.onsubmit = (e) => {
         e.preventDefault()
-
-        popup.close()
         onSave(collectTags(), stopPositionCheck.checked)
     }
 
     if (stop) {
-        form.querySelector(".new-stop-delete").onclick = () => {
-            popup.close()
-            onDelete()
-        }
+        form.querySelector(".new-stop-delete").onclick = () => onDelete()
     }
 
-    popup = L.popup(latlng, {
-        content: form,
-        closeButton: false,
-        className: "popup-form",
-        minWidth: 240,
-        maxWidth: 260,
-    }).openOn(map)
-
-    form.elements.name.focus()
+    return form
 }
 
 // ---------------------------------------------------------------------------------------

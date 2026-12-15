@@ -176,6 +176,12 @@ const switchView = (name) => {
         else view.hidden = true
     }
 
+    // The "Bus stop" section goes with the route: after its details while editing, and
+    // under the summary once editing is finished, where stops can still be picked.
+    const stopSection = document.getElementById("section-stop")
+    if (name === "edit") document.querySelector("#view-edit .checks").before(stopSection)
+    else if (name === "submit") document.getElementById("view-submit").append(stopSection)
+
     activeView = name
     // stop names beside their P S A N letters need more room than the other views
     menuElement.classList.toggle("menu-summary", name === "submit")

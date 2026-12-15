@@ -1061,16 +1061,6 @@
   margin: 0;
 }
 
-.popup-form .leaflet-popup-content {
-  margin: 0.6rem 0.7rem;
-}
-
-/* a stop with many tags scrolls rather than running off the map */
-.popup-tags .leaflet-popup-content {
-  max-height: 60vh;
-  overflow-y: auto;
-}
-
 .leaflet-div-icon {
   background: unset;
   border: unset;
