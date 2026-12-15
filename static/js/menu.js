@@ -1,6 +1,7 @@
 import {
     busStopData,
     processBusStopData,
+    routeAtcoCode,
     selectStop,
     stopSummary,
     undecidedDisagreementStops,
@@ -56,6 +57,7 @@ import {
     deflateCompress,
     escapeHtml,
     getBusCollectionName,
+    naptanViewerRouteUrl,
     osmIsLive,
     osmUrl,
 } from "./utils.js"
@@ -437,7 +439,20 @@ export const processFetchRelationData = (data) => {
     processRouteMasters(data, { relationId, isCreating })
 }
 
+// The NaPTAN Viewer finds a route by its relation id, within the region of its stops. A
+// route being created has no id yet, and one outside NaPTAN no region.
+const updateNaptanViewerLinks = () => {
+    const code = relationId !== null ? routeAtcoCode() : null
+
+    for (const link of document.querySelectorAll(".naptan-viewer-route")) {
+        link.hidden = !code
+        if (code) link.href = naptanViewerRouteUrl(code, relationId)
+    }
+}
+
 export const processRouteWarnings = (data) => {
+    updateNaptanViewerLinks()
+
     editSubmitBtn.hidden = true
 
     editWarnings.innerHTML = ""

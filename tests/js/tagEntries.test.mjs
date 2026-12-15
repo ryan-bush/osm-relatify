@@ -145,3 +145,31 @@ test("a featured key is present to be set even when the relation lacks it", () =
         entries.some((entry) => entry.key === "ref" && entry.value === ""),
     )
 })
+
+test("tags written as text are read back the same", async () => {
+    const { parseTagText, tagsToText } = await import("../../static/js/tagEntries.js")
+    const tags = { name: "High Street", "naptan:AtcoCode": "0100BRP90311", note: "a=b" }
+
+    assert.deepEqual(parseTagText(tagsToText(tags)), { tags, errors: [] })
+})
+
+test("pasted text is trimmed, skips blank lines and splits on the first =", async () => {
+    const { parseTagText } = await import("../../static/js/tagEntries.js")
+
+    const { tags, errors } = parseTagText("  name = Stop A \n\n\r\nurl=https://x.test/?a=b\n")
+
+    assert.deepEqual(tags, { name: "Stop A", url: "https://x.test/?a=b" })
+    assert.deepEqual(errors, [])
+})
+
+test("lines that are not a tag, or repeat a key, are reported with their number", async () => {
+    const { parseTagText } = await import("../../static/js/tagEntries.js")
+
+    const { tags, errors } = parseTagText("name=A\nshelter yes\n=no\nname=B")
+
+    assert.deepEqual(tags, { name: "A" })
+    assert.deepEqual(
+        errors.map((error) => error.line),
+        [2, 3, 4],
+    )
+})

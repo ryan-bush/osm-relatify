@@ -82,8 +82,10 @@
             <b>#<span class="relation-id"></span></b>
             <a class="relation-url" target="_blank">🔗</a>
         </h5>
-        <div class="body flex justify-between py-2">
+        <div class="body flex justify-between gap-3 py-2">
             <button class="btn btn-link btn-back p-0">« Change route</button>
+            <a class="naptan-viewer-route ml-auto text-sm" target="_blank" hidden
+                title="See this route against NaPTAN and the timetables">NaPTAN Viewer ↗</a>
             <button class="btn btn-link btn-reload p-0">↻ Reload</button>
         </div>
 
@@ -146,7 +148,11 @@
             <a class="relation-url" target="_blank">🔗</a>
         </h5>
         <div class="body">
-            <button class="btn btn-link btn-back p-0 mb-2">« Go back</button>
+            <div class="flex justify-between gap-3 mb-2">
+                <button class="btn btn-link btn-back p-0">« Go back</button>
+                <a class="naptan-viewer-route text-sm" target="_blank" hidden
+                    title="See this route against NaPTAN and the timetables">NaPTAN Viewer ↗</a>
+            </div>
 
             <div class="alert alert-light text-center text-sm py-1 px-2 mb-2">
                 Drag ⠿ to put the stops in the order the bus serves them, and use ⋯ to serve

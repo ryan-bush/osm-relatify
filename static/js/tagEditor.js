@@ -118,8 +118,11 @@ export function createTagEditor({
             keyInput.value = entry.key
             keyInput.maxLength = 255
             keyInput.placeholder = "key"
+            // as wide as the key, where field-sizing in the stylesheet is not supported
+            keyInput.size = Math.max(keyInput.value.length, 4)
             keyInput.oninput = () => {
                 entry.key = keyInput.value
+                keyInput.size = Math.max(keyInput.value.length, 4)
                 syncWorkingCopy()
                 paintSwatch(tr.querySelector(".colour-swatch"), entry)
                 // a renamed key can collide with another row, so refresh every marker

@@ -1,4 +1,9 @@
 import { createTagEditor } from "./tagEditor.js"
+import { parseTagText, tagsToText } from "./tagEntries.js"
+
+// Whether stop tags are shown as a block of text rather than rows. Rows to begin with;
+// after that, whichever the mapper last picked, as the next stop is likely edited the same way.
+let tagTextMode = false
 
 // The forms of the sidebar's "Bus stop" section. Each builds its part and hands back the
 // element; busStopsLayer.js decides what to show and draws it again after every change.
@@ -224,13 +229,27 @@ export function buildEditStopForm({ original, tags, edited, rename = null, onSav
     const form = document.createElement("form")
     form.className = "new-stop-form edit-stop-form"
     form.innerHTML = `
-        <table class="table table-sm table-bordered table-tags mb-1">
-            <tbody></tbody>
-        </table>
-        <div class="flex justify-between mb-2">
-            <button type="button" class="btn btn-link btn-sm p-0 edit-stop-toggle">Show all tags</button>
-            <button type="button" class="btn btn-link btn-sm p-0 edit-stop-add">+ Add tag</button>
+        <div class="mb-1.5 flex justify-end">
+            <div class="btn-group" role="group" aria-label="Show tags as">
+                <button type="button" class="btn btn-sm btn-light tag-mode-rows">Rows</button>
+                <button type="button" class="btn btn-sm btn-light tag-mode-text">Text</button>
+            </div>
         </div>
+        <div class="tag-rows">
+            <table class="table table-sm table-bordered table-tags mb-1">
+                <tbody></tbody>
+            </table>
+            <div class="flex justify-between mb-2">
+                <button type="button" class="btn btn-link btn-sm p-0 edit-stop-toggle">Show all tags</button>
+                <button type="button" class="btn btn-link btn-sm p-0 edit-stop-add">+ Add tag</button>
+            </div>
+        </div>
+        <div class="tag-text" hidden>
+            <textarea class="form-control form-control-sm tag-textarea" spellcheck="false"
+                aria-label="Tags, one key=value to a line"></textarea>
+            <div class="mt-1 mb-2 text-xs text-slate-500">One <code>key=value</code> to a line. Leave a tag out to remove it.</div>
+        </div>
+        <div class="new-stop-nearby tag-text-errors" hidden></div>
         <div class="new-stop-nearby duplicate-note" hidden>A key is used twice. Remove or rename one of them.</div>
         <label class="new-stop-check rename-check" hidden>
             <input type="checkbox" name="rename" checked>
@@ -241,7 +260,10 @@ export function buildEditStopForm({ original, tags, edited, rename = null, onSav
             <button type="button" class="btn btn-sm btn-outline-danger new-stop-revert" hidden>Undo edits</button>
         </div>`
 
+    // what the stop will say as the form stands, and what the rows say, which differ
+    // while the text is being edited
     let working = {}
+    let rowTags = {}
     const tableBody = form.querySelector("tbody")
 
     const editor = createTagEditor({
@@ -251,7 +273,8 @@ export function buildEditStopForm({ original, tags, edited, rename = null, onSav
         featuredKeys: FORM_KEYS,
         enumKeys: { shelter: YES_NO, bench: YES_NO },
         onChange: (tags) => {
-            working = tags ?? {}
+            rowTags = tags ?? {}
+            working = rowTags
         },
     })
 
@@ -263,6 +286,59 @@ export function buildEditStopForm({ original, tags, edited, rename = null, onSav
 
     const revert = form.querySelector(".new-stop-revert")
     revert.hidden = !edited
+
+    // The block of text, and the rows, hold the same tags: switching reads one into the
+    // other, and text that is not tags yet keeps the mapper in the text until it is.
+    const textarea = form.querySelector(".tag-textarea")
+    const textErrors = form.querySelector(".tag-text-errors")
+
+    function readText() {
+        const parsed = parseTagText(textarea.value)
+        textErrors.hidden = !parsed.errors.length
+        textErrors.textContent = parsed.errors.map((error) => `Line ${error.line} ${error.message}.`).join(" ")
+        return parsed
+    }
+
+    function setMode(text) {
+        if (text === tagTextMode && form.isConnected) return
+
+        if (text) {
+            textarea.value = tagsToText(working)
+        } else {
+            const parsed = readText()
+            if (parsed.errors.length) return
+            // a tag left out of the text is one to take out of the rows
+            for (const key of new Set([...Object.keys(rowTags), ...Object.keys(parsed.tags)])) {
+                editor.setTag(key, parsed.tags[key] ?? "")
+            }
+        }
+
+        tagTextMode = text
+        showMode()
+        ;(text ? textarea : tableBody.querySelector("input, select"))?.focus()
+    }
+
+    function showMode() {
+        form.querySelector(".tag-rows").hidden = tagTextMode
+        form.querySelector(".tag-text").hidden = !tagTextMode
+        form.querySelector(".tag-mode-rows").classList.toggle("active", !tagTextMode)
+        form.querySelector(".tag-mode-text").classList.toggle("active", tagTextMode)
+        form.querySelector(".tag-mode-rows").setAttribute("aria-pressed", `${!tagTextMode}`)
+        form.querySelector(".tag-mode-text").setAttribute("aria-pressed", `${tagTextMode}`)
+        if (!tagTextMode) textErrors.hidden = true
+    }
+
+    form.querySelector(".tag-mode-rows").onclick = () => setMode(false)
+    form.querySelector(".tag-mode-text").onclick = () => setMode(true)
+
+    // typing in the text keeps the working copy current, which the rename offer reads
+    textarea.addEventListener("input", () => {
+        const parsed = readText()
+        if (!parsed.errors.length) working = parsed.tags
+    })
+
+    if (tagTextMode) textarea.value = tagsToText(working)
+    showMode()
 
     const renameCheck = form.elements.rename
     const renameLabel = renameCheck.nextElementSibling
@@ -283,8 +359,17 @@ export function buildEditStopForm({ original, tags, edited, rename = null, onSav
     form.onsubmit = (e) => {
         e.preventDefault()
 
+        if (tagTextMode) {
+            const parsed = readText()
+            if (parsed.errors.length) {
+                textarea.focus()
+                return
+            }
+            working = parsed.tags
+        }
+
         // one of the two rows would be silently lost
-        const duplicate = tableBody.querySelector(".tag-duplicate")
+        const duplicate = tagTextMode ? null : tableBody.querySelector(".tag-duplicate")
         form.querySelector(".duplicate-note").hidden = !duplicate
         if (duplicate) {
             duplicate.querySelector("input")?.focus()

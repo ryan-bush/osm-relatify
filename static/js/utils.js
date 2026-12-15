@@ -10,6 +10,17 @@ export const downloadMaxCells = Number.parseInt(document.documentElement.dataset
 // empty unless MAPBOX_TOKEN is set; see config.py
 export const mapboxToken = document.documentElement.dataset.mapboxToken
 
+// The NaPTAN Viewer, which shows a stop or route against NaPTAN and the timetables. Its
+// regions are NaPTAN's administrative areas, which an ATCO code starts with.
+const NAPTAN_VIEWER_URL = "https://naptan.ryan-bush.com"
+const naptanViewerRegion = (atcoCode) => encodeURIComponent(atcoCode.slice(0, 3))
+
+export const naptanViewerStopUrl = (atcoCode) =>
+    `${NAPTAN_VIEWER_URL}/#/map/${naptanViewerRegion(atcoCode)}/stop/${encodeURIComponent(atcoCode)}`
+
+export const naptanViewerRouteUrl = (atcoCode, relationId) =>
+    `${NAPTAN_VIEWER_URL}/#/map/${naptanViewerRegion(atcoCode)}/route/${relationId}`
+
 export const escapeHtml = (text) => {
     const div = document.createElement("div")
     div.textContent = text

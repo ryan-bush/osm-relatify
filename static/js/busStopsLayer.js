@@ -76,7 +76,13 @@ import {
 } from "./stopPositions.js"
 import { effectiveName, placeKey } from "./stopNames.js"
 import { relationTags } from "./relationTagEditor.js"
-import { escapeHtml, getBusCollectionName, haversine_distance, osmUrl } from "./utils.js"
+import {
+    escapeHtml,
+    getBusCollectionName,
+    haversine_distance,
+    naptanViewerStopUrl,
+    osmUrl,
+} from "./utils.js"
 import { waysData, waysRBush } from "./waysLayer.js"
 import { requestCalcBusRoute, routeData } from "./waysRoute.js"
 
@@ -1129,6 +1135,9 @@ function refreshStopPanel() {
         })
     }
 
+    const code = atcoCodeOf(platform)
+    if (code) actions.push(naptanViewerAction(code))
+
     showStopPanel({
         key: selectedKey,
         title: nameOf(main) || getBusCollectionName(collection) || "Unnamed stop",
@@ -1149,16 +1158,43 @@ function renderTagSectionsElement(sections) {
     return content
 }
 
+// The ATCO code of the NaPTAN record a stop stands for: one linked by hand, else the one
+// matching found, else whatever its own tag says. The first of several.
+function atcoCodeOf(stop) {
+    if (!stop) return null
+    const key = stopKey(stop)
+    return (
+        getNaptanLink(stop)?.atcoCode ||
+        (naptanMatched.get(key) ?? "").split(";")[0] ||
+        (stop.tags?.["naptan:AtcoCode"] ?? "").split(";")[0].trim() ||
+        null
+    )
+}
+
+// a code from a stop the route calls at, which is where the NaPTAN Viewer finds the route
+export function routeAtcoCode() {
+    for (const entry of busStopData ?? []) {
+        if (!entry.platform?.member) continue
+        const code = atcoCodeOf(entry.platform)
+        if (code) return code
+    }
+    return null
+}
+
+function naptanViewerAction(code) {
+    return {
+        label: "NaPTAN Viewer",
+        title: `Open ${code} in the NaPTAN Viewer, in a new tab`,
+        onClick: () => window.open(naptanViewerStopUrl(code), "_blank", "noopener"),
+    }
+}
+
 // the NaPTAN record the stop stands for, the others nearby, and what NaPTAN has to say
 function naptanPart(collection) {
     const platform = collection.platform
     const key = stopKey(platform)
     const link = getNaptanLink(platform)
-    const code =
-        link?.atcoCode ||
-        (naptanMatched.get(key) ?? "").split(";")[0] ||
-        platform.tags?.["naptan:AtcoCode"] ||
-        null
+    const code = atcoCodeOf(platform)
 
     const candidates = naptanRecordsFor(platform, code ? [code] : [])
     const linked = link ?? candidates?.find((record) => record.atcoCode === code) ?? null
@@ -1357,6 +1393,8 @@ function showDraft() {
         },
     })
 
+    const draftCode = naptanStop?.atcoCode ?? stop?.tags?.["naptan:AtcoCode"] ?? null
+
     // the form's own "All tags" lists what the stop will carry on upload
     const parts = [{ id: "new-stop", title: "Details", content: partContent(form) }]
 
@@ -1376,6 +1414,7 @@ function showDraft() {
                 title: "Centre the map on this stop",
                 onClick: () => map.setView(latLng, Math.max(map.getZoom(), 18)),
             },
+            ...(draftCode ? [naptanViewerAction(draftCode)] : []),
         ],
     })
 

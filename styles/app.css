@@ -381,9 +381,16 @@
     overflow-y: auto;
   }
 
+  /* the keys take the width of the longest, so none is cut off; the values get the rest */
   .edit-stop-form .table-tags .key {
-    width: 40%;
-    word-break: break-all;
+    width: 1%;
+    white-space: nowrap;
+  }
+
+  .edit-stop-form .tag-textarea {
+    @apply min-h-32 font-mono text-xs leading-relaxed;
+    field-sizing: content;
+    max-height: 60vh;
   }
 
   .new-stop-nearby {
@@ -686,6 +693,10 @@
   .table-tags .key input {
     font-family: monospace;
     font-weight: bold;
+    /* as wide as the key it holds, which the cell then fits; at least the cell's width */
+    width: auto;
+    min-width: 100%;
+    field-sizing: content;
   }
 
   .table-tags input:focus,
