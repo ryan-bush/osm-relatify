@@ -321,13 +321,13 @@
     height: 100dvh;
   }
 
+  /* the sidebar beside the map, or above it on a narrow screen */
   .map-wrapper {
-    position: relative;
-    flex-grow: 1;
+    @apply relative flex min-h-0 flex-1 max-lg:flex-col;
   }
 
   #map {
-    height: 100%;
+    @apply min-h-0 min-w-0 flex-1;
   }
 
   .popup-sm .btn {
@@ -381,26 +381,9 @@
     overflow-y: auto;
   }
 
-  .edit-stop-form {
-    width: 250px;
-    font-size: 0.9em;
-  }
-
-  /* the full list needs room for an editable key and value on every row */
-  .edit-stop-form.menu-wide {
-    width: 380px;
-  }
-
   .edit-stop-form .table-tags .key {
     width: 40%;
     word-break: break-all;
-  }
-
-  /* a stop with many tags scrolls rather than making the form taller than the map */
-  .edit-stop-tags {
-    max-height: 40vh;
-    overflow-y: auto;
-    margin-bottom: 0.25rem;
   }
 
   .new-stop-nearby {
@@ -492,23 +475,117 @@
   }
 
   #menu {
-    @apply absolute top-2.5 left-2.5 z-[1000] max-h-[calc(100%-20px)] max-w-[400px] overflow-y-auto rounded-lg border border-slate-200 bg-white/90 shadow-lg backdrop-blur-sm transition-colors hover:bg-white;
+    @apply relative z-[1000] w-[400px] shrink-0 overflow-y-auto border-r border-slate-200 bg-white max-lg:max-h-[50%] max-lg:w-full max-lg:border-r-0 max-lg:border-b;
   }
 
   /* The full tag list puts an editable key and value on every row, which the width that
-     suits the rest of the menu leaves no room for. Never wider than the window, so it
-     stays usable on a phone. */
+     suits the rest of the sidebar leaves no room for. */
   #menu.menu-wide {
-    /* width, not max-width: the menu sizes to its content, so a cap alone would leave the
-       value boxes as cramped as before */
-    width: min(680px, calc(100vw - 20px));
-    max-width: none;
+    @apply lg:w-[min(640px,55vw)];
   }
 
-  /* the menu sizes to its content, so the summary grows only as far as its longest stop
-     name needs */
+  /* stop names beside their P S A N letters need a little more room */
   #menu.menu-summary {
-    max-width: min(560px, calc(100vw - 20px));
+    @apply lg:w-[480px];
+  }
+
+  /* collapsible parts of the sidebar */
+  #menu .section > summary {
+    @apply flex cursor-pointer list-none items-center justify-between border-t border-b border-slate-200 bg-slate-50 px-3.5 py-1.5 text-xs font-semibold tracking-wide text-slate-600 uppercase select-none hover:bg-slate-100;
+  }
+
+  #menu .section:not([open]) > summary {
+    @apply border-b-0;
+  }
+
+  #menu .subsection {
+    @apply mb-2 rounded-md border border-slate-200;
+  }
+
+  #menu .subsection > summary {
+    @apply flex cursor-pointer list-none items-center justify-between px-2.5 py-1.5 text-sm font-semibold select-none hover:bg-slate-50;
+  }
+
+  #menu .subsection[open] > summary {
+    @apply border-b border-slate-200;
+  }
+
+  #menu .subsection > :not(summary) {
+    @apply mx-2.5 my-2;
+  }
+
+  #menu :is(.section, .subsection) > summary::-webkit-details-marker {
+    display: none;
+  }
+
+  /* a chevron drawn from two borders: pointing down when open, right when collapsed */
+  #menu :is(.section, .subsection) > summary::after {
+    @apply mr-1 size-2 shrink-0 border-r-2 border-b-2 border-slate-500 transition-transform;
+    content: "";
+    transform: translateY(-2px) rotate(45deg);
+  }
+
+  #menu :is(.section, .subsection):not([open]) > summary::after {
+    transform: rotate(-45deg);
+  }
+
+  #menu .checks {
+    @apply border-t border-slate-200 px-3.5 py-3;
+  }
+
+  #menu .checks:has(#edit-warnings:empty):has(.btn-next[hidden]) {
+    @apply hidden;
+  }
+
+  /* the stop panel */
+
+  .stop-panel-header {
+    @apply mb-2 flex items-start justify-between gap-2;
+  }
+
+  .stop-panel-name {
+    @apply text-base leading-snug font-semibold break-words;
+  }
+
+  .stop-panel-meta {
+    @apply text-xs text-slate-500;
+  }
+
+  .stop-part > * + * {
+    @apply mt-3 border-t border-slate-100 pt-3;
+  }
+
+  .stop-part .new-stop-form label {
+    font-size: 0.875rem;
+  }
+
+  .stop-part .new-stop-title {
+    @apply mb-1.5 text-sm;
+  }
+
+  .stop-panel-actions {
+    @apply flex flex-wrap gap-1.5;
+  }
+
+  .badge-muted {
+    @apply bg-slate-200 text-slate-700;
+  }
+
+  .naptan-link-name {
+    @apply mb-1 text-sm font-semibold;
+  }
+
+  .naptan-link-byhand {
+    @apply mb-2 text-xs text-blue-700;
+  }
+
+  .stop-panel-empty {
+    @apply py-2 text-center text-sm text-slate-500 italic;
+  }
+
+  /* the stop the sidebar is showing */
+  .bus-stop-selected {
+    filter: drop-shadow(0 0 3px var(--color-blue-600)) drop-shadow(0 0 3px var(--color-blue-600));
   }
 
   #menu.menu-wide .table-tags .key {
@@ -518,7 +595,11 @@
   }
 
   #menu .title {
-    @apply m-0 border-b border-slate-200 bg-slate-50 py-2 pr-4.5 pl-3.5 text-lg font-medium;
+    @apply m-0 px-3.5 pt-3 pb-1 text-lg font-medium;
+  }
+
+  #menu .view > .title + .body {
+    @apply pt-1;
   }
 
   #menu .body {
@@ -637,7 +718,7 @@
   }
 
   #edit-route-master {
-    @apply rounded-md bg-slate-100 py-1.5 pr-1.5 pl-2.5 text-sm;
+    @apply text-sm;
   }
 
   .route-master-title {

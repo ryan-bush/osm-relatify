@@ -398,11 +398,8 @@ const syncTagEditor = () => {
 const render = () => {
     shownKey = siblingKey(routeTags)
 
-    const heading = document.createElement("div")
-    heading.className = "route-master-title"
-    heading.textContent = "Route master"
-
-    const children = [heading]
+    // the sidebar's "Route master" section is the heading
+    const children = []
     const masters = currentRouteMasters()
 
     if (!routeMastersKnown()) {

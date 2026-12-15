@@ -36,6 +36,9 @@ export const map = L.map("map", {
     maxZoom: MAX_ZOOM,
 })
 
+// the sidebar beside the map widens for the full tag list and the route summary
+new ResizeObserver(() => map.invalidateSize()).observe(map.getContainer())
+
 // openstreetmap-like url hash
 export function getLocationHash() {
     const center = map.getCenter()

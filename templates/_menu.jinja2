@@ -82,45 +82,60 @@
             <b>#<span class="relation-id"></span></b>
             <a class="relation-url" target="_blank">🔗</a>
         </h5>
-        <div class="body">
-            <div class="flex justify-between mb-2">
-                <button class="btn btn-link btn-back p-0">« Change route</button>
-                <button class="btn btn-link btn-reload p-0">↻ Reload</button>
-            </div>
+        <div class="body flex justify-between py-2">
+            <button class="btn btn-link btn-back p-0">« Change route</button>
+            <button class="btn btn-link btn-reload p-0">↻ Reload</button>
+        </div>
 
-            <table class="table table-sm table-bordered table-tags mb-2">
-                <tbody id="edit-tags"></tbody>
-            </table>
-
-            <div class="flex justify-between mb-2">
-                <button type="button" class="btn btn-link btn-sm p-0" id="edit-tags-toggle">Show all tags</button>
-                <button type="button" class="btn btn-link btn-sm p-0" id="edit-tags-add">+ Add tag</button>
-            </div>
-
-            <div class="flex items-center gap-2 mb-2">
-                <label for="edit-driving-side" class="text-sm whitespace-nowrap"
-                    title="Which side of the road buses drive on. A loop is driven the way that keeps its stops on that side.">Traffic keeps</label>
-                <select class="form-select form-select-sm" id="edit-driving-side"></select>
-            </div>
-
-            <div hidden id="edit-route-master"></div>
-
-            <div hidden id="edit-route-master-tags-wrap">
+        <details class="section" id="section-route" open>
+            <summary>Route details</summary>
+            <div class="body">
                 <table class="table table-sm table-bordered table-tags mb-2">
-                    <tbody id="edit-route-master-tags"></tbody>
+                    <tbody id="edit-tags"></tbody>
                 </table>
-                <div class="flex justify-between mb-2">
-                    <button type="button" class="btn btn-link btn-sm p-0"
-                        id="edit-route-master-tags-toggle">Show all tags</button>
-                    <button type="button" class="btn btn-link btn-sm p-0"
-                        id="edit-route-master-tags-add">+ Add tag</button>
-                </div>
-            </div>
 
+                <div class="flex justify-between mb-2">
+                    <button type="button" class="btn btn-link btn-sm p-0" id="edit-tags-toggle">Show all tags</button>
+                    <button type="button" class="btn btn-link btn-sm p-0" id="edit-tags-add">+ Add tag</button>
+                </div>
+
+                <div class="flex items-center gap-2 mb-2">
+                    <label for="edit-driving-side" class="text-sm whitespace-nowrap"
+                        title="Which side of the road buses drive on. A loop is driven the way that keeps its stops on that side.">Traffic keeps</label>
+                    <select class="form-select form-select-sm" id="edit-driving-side"></select>
+                </div>
+
+                <details class="subsection" id="section-route-master" open>
+                    <summary>Route master</summary>
+                    <div hidden id="edit-route-master"></div>
+
+                    <div hidden id="edit-route-master-tags-wrap" class="mt-2">
+                        <table class="table table-sm table-bordered table-tags mb-2">
+                            <tbody id="edit-route-master-tags"></tbody>
+                        </table>
+                        <div class="flex justify-between">
+                            <button type="button" class="btn btn-link btn-sm p-0"
+                                id="edit-route-master-tags-toggle">Show all tags</button>
+                            <button type="button" class="btn btn-link btn-sm p-0"
+                                id="edit-route-master-tags-add">+ Add tag</button>
+                        </div>
+                    </div>
+                </details>
+            </div>
+        </details>
+
+        <details class="section" id="section-stop" open>
+            <summary>Bus stop</summary>
+            <div class="body" id="stop-panel">
+                <p class="stop-panel-empty">Right-click a stop on the map to see its details here.</p>
+            </div>
+        </details>
+
+        <div class="checks">
             <div id="edit-warnings"></div>
 
             <div class="actions text-right">
-                <button class="btn btn-primary btn-next w-full" hidden>Finish editing</button>
+                <button class="btn btn-primary btn-next w-full mt-2" hidden>Finish editing</button>
             </div>
         </div>
     </div>

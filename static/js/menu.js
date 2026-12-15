@@ -1,4 +1,10 @@
-import { busStopData, processBusStopData, stopSummary, undecidedDisagreementStops } from "./busStopsLayer.js"
+import {
+    busStopData,
+    processBusStopData,
+    selectStop,
+    stopSummary,
+    undecidedDisagreementStops,
+} from "./busStopsLayer.js"
 import { isNewStop, newStopCount, newStopsPayload } from "./busStopsNew.js"
 import {
     completedStopAreaCount,
@@ -531,7 +537,11 @@ export const processRouteWarnings = (data) => {
             </div>
         </div>`)
 
-        child.querySelector("button.primary").onclick = () => map.setView(undecided[0].latLng, 19)
+        // the stop's NaPTAN choices are in the sidebar, so it is opened there too
+        child.querySelector("button.primary").onclick = () => {
+            map.setView(undecided[0].latLng, 19)
+            selectStop(undecided[0])
+        }
 
         editWarnings.appendChild(child)
     }

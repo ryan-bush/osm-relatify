@@ -504,6 +504,40 @@ class PostRouteMastersModel(BaseModel):
     bounds: tuple[float, float, float, float]
 
 
+class PostNaptanStopsModel(BaseModel):
+    # the stop the sidebar is showing
+    latLng: tuple[float, float]
+    # the NaPTAN records it is linked to, included wherever they are
+    codes: tuple[str, ...] = ()
+
+
+# How far from a stop the records it could be linked to are offered. Matching looks as far
+# as MATCH_DISTANCE; a little beyond lets the mapper see what it passed over.
+NAPTAN_LINK_DISTANCE = 250  # meters
+
+
+@app.post('/naptan_stops')
+async def post_naptan_stops(model: PostNaptanStopsModel, _=Depends(require_user_details)):
+    """The NaPTAN records near a stop, closest first, for the sidebar to show and relink."""
+    if not NAPTAN_ENABLED:
+        return {'stops': []}
+
+    found = await asyncio.to_thread(NAPTAN.stops_near, model.latLng, NAPTAN_LINK_DISTANCE, model.codes)
+    return {
+        'stops': [
+            {
+                'atcoCode': stop.atcoCode,
+                'name': stop.name,
+                'indicator': stop.indicator,
+                'latLng': stop.latLng,
+                'tags': stop.tags,
+                'distance': round(distance, 1),
+            }
+            for stop, distance in found
+        ]
+    }
+
+
 @app.post('/query_route_masters')
 async def post_query_route_masters(model: PostRouteMastersModel, _=Depends(require_user_details)):
     """

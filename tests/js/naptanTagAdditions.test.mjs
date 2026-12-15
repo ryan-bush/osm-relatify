@@ -171,3 +171,30 @@ test("the edited tags are what the stop will say", () => {
 
     assert.deepEqual(editedTags(osmStop), { name: "Market Square" })
 })
+
+test("a NaPTAN record is compared as the server compares it", async () => {
+    const { naptanComparison } = await import("../../static/js/naptanTagAdditions.js")
+
+    const result = naptanComparison(
+        { name: "Police HQ", local_ref: "Bay 1", "naptan:AtcoCode": "0100A", shelter: "yes" },
+        { name: "Police Hq", local_ref: "1", "naptan:AtcoCode": "0100B", "naptan:Street": "High St", bench: "yes" },
+    )
+
+    assert.deepEqual(result.tags, { "naptan:Street": "High St" })
+    assert.deepEqual(result.differing, { "naptan:AtcoCode": "0100B" })
+})
+
+test("relinking a stop drops what was decided and filled against the old record", async () => {
+    const m = await import("../../static/js/naptanTagAdditions.js")
+    m.clearTagAdditions()
+    const stop = { type: "node", id: "77", tags: { name: "Old" } }
+
+    m.addTagAddition(stop, { "naptan:AtcoCode": "A" })
+    m.setDecision(stop, "name", "New", "naptan")
+    m.setNaptanLink(stop, { atcoCode: "B", tags: {} })
+
+    assert.equal(m.getTagAddition(stop), undefined)
+    assert.equal(m.getDecision(stop, "name", "New"), undefined)
+    assert.equal(m.getNaptanLink(stop).atcoCode, "B")
+    assert.deepEqual(m.tagAdditionsPayload(), [])
+})

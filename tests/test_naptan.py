@@ -607,3 +607,43 @@ def test_twins_matched_by_name_alone_are_listed_without_a_code():
     )
 
     assert matches.matched == {'node,1': '', 'node,2': ''}
+
+
+def test_stops_near_a_point_come_closest_first_with_their_distance(tmp_path):
+    _write_csv(
+        tmp_path / 'naptan.csv',
+        [
+            # about 110 m north of the point
+            _row(ATCOCode='639000001', Latitude='57.142', Longitude='-2.1175'),
+            # about 10 m north
+            _row(ATCOCode='639000002', Latitude='57.14109', Longitude='-2.1175'),
+            # about 1.1 km north, out of reach
+            _row(ATCOCode='639000003', Latitude='57.151', Longitude='-2.1175'),
+        ],
+    )
+    build_database(tmp_path / 'naptan.csv', tmp_path / 'naptan.sqlite')
+
+    found = NaptanStore(tmp_path).stops_near((57.141, -2.1175), 250)
+
+    assert [stop.atcoCode for stop, _ in found] == ['639000002', '639000001']
+    assert 5 < found[0][1] < 15
+    assert 100 < found[1][1] < 120
+
+
+def test_a_linked_record_is_included_however_far_away(tmp_path):
+    _write_csv(
+        tmp_path / 'naptan.csv',
+        [
+            _row(ATCOCode='639000002', Latitude='57.14109', Longitude='-2.1175'),
+            _row(ATCOCode='639000003', Latitude='57.151', Longitude='-2.1175'),
+        ],
+    )
+    build_database(tmp_path / 'naptan.csv', tmp_path / 'naptan.sqlite')
+
+    found = NaptanStore(tmp_path).stops_near((57.141, -2.1175), 250, codes=['639000003'])
+
+    assert [stop.atcoCode for stop, _ in found] == ['639000002', '639000003']
+
+
+def test_no_database_means_no_nearby_stops(tmp_path):
+    assert NaptanStore(tmp_path).stops_near((57.141, -2.1175), 250) == []

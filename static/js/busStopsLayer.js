@@ -1,15 +1,15 @@
 import {
+    buildEditStopForm,
+    buildNaptanDifferencesForm,
+    buildNaptanLink,
+    buildStopAreaForm,
+    buildStopPositionForm,
+    buildTagFillForm,
     clearBusStopsPopup,
-    showAllTagsForm,
-    showContextMenu,
-    showEditStopForm,
-    showNaptanDifferencesForm,
-    showNaptanTagsForm,
+    renderTagSections,
     showNewStopForm,
-    showPlatformTagsForm,
-    showStopAreaForm,
-    showStopPositionForm,
 } from "./busStopsContext.js"
+import { clearStopPanel, showStopPanel } from "./stopPanel.js"
 import {
     addNewStop,
     clearNewStops,
@@ -19,22 +19,26 @@ import {
     removeNewStop,
     updateNewStop,
 } from "./busStopsNew.js"
-import { map } from "./map.js"
+import { map, openInOpenStreetMap } from "./map.js"
 import {
     addPlatformFill,
     addTagAddition,
     clearTagAdditions,
     editedTags,
     getDecision,
+    getNaptanLink,
     getPlatformFill,
     getStopEdit,
     getTagAddition,
     hasUndecided,
     missingPlatformTags,
+    naptanComparison,
+    naptanLinks,
     removePlatformFill,
     removeStopEdit,
     removeTagAddition,
     setDecision,
+    setNaptanLink,
     setStopEdit,
     undecidedKeys,
 } from "./naptanTagAdditions.js"
@@ -72,7 +76,7 @@ import {
 } from "./stopPositions.js"
 import { effectiveName, placeKey } from "./stopNames.js"
 import { relationTags } from "./relationTagEditor.js"
-import { escapeHtml, getBusCollectionName, haversine_distance } from "./utils.js"
+import { escapeHtml, getBusCollectionName, haversine_distance, osmUrl } from "./utils.js"
 import { waysData, waysRBush } from "./waysLayer.js"
 import { requestCalcBusRoute, routeData } from "./waysRoute.js"
 
@@ -89,6 +93,13 @@ let naptanMatched = new Map()
 
 // how far apart the stops of one place can be, as the server grouped them by
 let stopAreaReach = 300
+
+// The stop shown in the sidebar, by the key of its platform or, without one, its stop
+// position: kept as a key so a fresh download, which brings new objects, still finds it.
+let selectedKey = null
+
+// the NaPTAN records near each stop the sidebar has shown, by key; null while loading
+const naptanRecords = new Map()
 
 const stopKey = (stop) => `${stop.type},${stop.id}`
 
@@ -150,6 +161,8 @@ export function processBusStopData(fetchData) {
         naptanStops = fetchData.naptanStops ?? []
         naptanTagSuggestions = new Map((fetchData.naptanTags ?? []).map((suggestion) => [stopKey(suggestion), suggestion]))
         naptanMatched = new Map(Object.entries(fetchData.naptanMatched ?? {}))
+        // a stop the mapper linked by hand keeps that link through every download
+        for (const [key, record] of naptanLinks()) applyNaptanLink(key, record)
         // after the suggestions, as the groups go by the names stops are going to have
         reconcileGroups()
 
@@ -160,6 +173,8 @@ export function processBusStopData(fetchData) {
         naptanStops = []
         naptanTagSuggestions = new Map()
         naptanMatched = new Map()
+        selectedKey = null
+        naptanRecords.clear()
         setExistingStopAreas([])
         clearNewStops()
         clearTagAdditions()
@@ -172,6 +187,7 @@ export function processBusStopData(fetchData) {
 function onBusStopDataChanged() {
     clearBusStopsPopup()
     updateBusStopsVisibility()
+    refreshStopPanel()
     requestCalcBusRoute()
 }
 
@@ -308,11 +324,13 @@ function addBusStopToLayer(i, stop, name, role) {
     const addition = getTagAddition(stop)
     // only a stop the route calls at has to be decided before uploading
     const undecided = stop.member && hasUndecided(stop, suggestion?.differing)
-    const className = undecided
-        ? "bus-stop-icon bus-stop-naptan-undecided"
-        : addition
-          ? "bus-stop-icon bus-stop-tags-added"
-          : "bus-stop-icon"
+    const className = `${
+        undecided
+            ? "bus-stop-icon bus-stop-naptan-undecided"
+            : addition
+              ? "bus-stop-icon bus-stop-tags-added"
+              : "bus-stop-icon"
+    }${stopKey(stop) === selectedKey ? " bus-stop-selected" : ""}`
 
     const naptanNote = undecided
         ? "<br><small>NaPTAN disagrees — needs a decision</small>"
@@ -353,21 +371,7 @@ function addBusStopToLayer(i, stop, name, role) {
         })
 
         marker.on("click", () => setMemberState(i, !stop.member))
-        marker.on("contextmenu", (e) => {
-            // looked up again, as the marker outlives changes that do not alter how it looks
-            const suggestion = naptanTagSuggestions.get(stopKey(stop))
-            showContextMenu(
-                e,
-                stop,
-                naptanTagsAction(e, stop, suggestion, getTagAddition(stop)),
-                () => showAllTagsForm(e.latlng, tagSections(busStopData[i])),
-                stopPositionAction(e, busStopData[i]),
-                naptanDifferencesAction(e, stop, suggestion, busStopData[i]),
-                stopAreaAction(e, busStopData[i]),
-                editStopAction(e, busStopData[i]),
-                role === "platform" ? platformTagsAction(e, stop) : null,
-            )
-        })
+        marker.on("contextmenu", () => selectStop(stop))
 
         if (newStopPosition) addStopPositionToLayer(stop.latLng, newStopPosition, group)
     })
@@ -375,7 +379,7 @@ function addBusStopToLayer(i, stop, name, role) {
 
 // Offers a stop position on the road for a stop already in OSM that has none, or takes
 // back one that has not been uploaded yet.
-function stopPositionAction(e, collection) {
+function stopPositionForm(collection) {
     const platform = collection.platform
     if (!platform || !canAddStops()) return null
 
@@ -393,61 +397,52 @@ function stopPositionAction(e, collection) {
 
     const direction = placement && travelDirectionOn(placement.segmentId)
 
-    return {
-        label: added ? "Stop <b>position</b> ✓" : "Stop <b>position</b>",
-        onClick: () =>
-            showStopPositionForm(e.latlng, {
-                added: added,
-                distance: placement?.distance,
-                tags: stopPositionTagsFor(platform, direction),
-                onAdd: () => {
-                    const before = groupMembers(collectionsInGroup(collection))
-                    setStopPosition(platform, placement, nameOf(platform), direction)
-                    onStopPositionsChanged(collection, before)
-                },
-                onRemove: () => {
-                    const before = groupMembers(collectionsInGroup(collection))
-                    removeStopPosition(platform)
-                    onStopPositionsChanged(collection, before)
-                },
-            }),
-    }
+    return buildStopPositionForm({
+        added: added,
+        distance: placement?.distance,
+        tags: stopPositionTagsFor(platform, direction),
+        onAdd: () => {
+            const before = groupMembers(collectionsInGroup(collection))
+            setStopPosition(platform, placement, nameOf(platform), direction)
+            onStopPositionsChanged(collection, before)
+        },
+        onRemove: () => {
+            const before = groupMembers(collectionsInGroup(collection))
+            removeStopPosition(platform)
+            onStopPositionsChanged(collection, before)
+        },
+    })
 }
 
 // Lets the mapper change any tag of a stop. Only for a stop already in OSM: one placed in
 // this session is edited through its own form, which can still move and delete it.
-function editStopAction(e, collection) {
+function editStopForm(collection) {
     const platform = collection.platform
     if (!platform || isNewStop(platform)) return null
 
     const edit = getStopEdit(platform)
 
-    return {
-        label: edit ? "Edit ✓" : "Edit",
+    return buildEditStopForm({
+        original: platform.tags ?? {},
+        tags: editedTags(platform),
         edited: Boolean(edit),
-        onClick: () =>
-            showEditStopForm(e.latlng, {
-                original: platform.tags ?? {},
-                tags: editedTags(platform),
-                edited: Boolean(edit),
-                rename: {
-                    follows: (name) => renameFollowers(collection, name).map((f) => f.label),
-                },
-                onSave: (tags, alsoRename) => {
-                    setStopEdit(platform, tags)
-                    // worked out afresh each time, so a rename queued by an earlier save
-                    // does not outlive the name it was following
-                    unfollowRename(collection)
-                    if (alsoRename) for (const follower of renameFollowers(collection, tags.name)) follower.apply()
-                    onStopEditsChanged()
-                },
-                onRevert: () => {
-                    removeStopEdit(platform)
-                    unfollowRename(collection)
-                    onStopEditsChanged()
-                },
-            }),
-    }
+        rename: {
+            follows: (name) => renameFollowers(collection, name).map((f) => f.label),
+        },
+        onSave: (tags, alsoRename) => {
+            setStopEdit(platform, tags)
+            // worked out afresh each time, so a rename queued by an earlier save
+            // does not outlive the name it was following
+            unfollowRename(collection)
+            if (alsoRename) for (const follower of renameFollowers(collection, tags.name)) follower.apply()
+            onStopEditsChanged()
+        },
+        onRevert: () => {
+            removeStopEdit(platform)
+            unfollowRename(collection)
+            onStopEditsChanged()
+        },
+    })
 }
 
 // What else carries this stop's name and would be left saying the old one: the stop
@@ -522,6 +517,7 @@ function onStopEditsChanged() {
     clearBusStopsPopup()
     refreshDerivedNames()
     updateBusStopsVisibility()
+    refreshStopPanel()
     // a tag-only change still has something to upload when the route itself is unchanged
     requestCalcBusRoute()
 }
@@ -613,7 +609,7 @@ export function refreshStopPositionDirections() {
 
 function onStopPositionsChanged(collection, previousMembers) {
     clearBusStopsPopup()
-    // before the redraw, so the stop area is settled by the time the menu offers it again
+    // before the redraw, so the stop area is settled by the time the panel offers it again
     refreshNewStops()
     followStopAreaMembers(collection, previousMembers)
     queueNewStopAreas()
@@ -673,35 +669,34 @@ function tagSections(collection) {
     return sections
 }
 
-// `keepPopup` leaves an open popup alone, for one that redraws itself as it is used
-function onTagAdditionsChanged({ keepPopup = false } = {}) {
-    if (!keepPopup) clearBusStopsPopup()
+function onTagAdditionsChanged() {
+    clearBusStopsPopup()
     refreshDerivedNames()
     updateBusStopsVisibility()
+    refreshStopPanel()
     // a tag-only change still has something to upload when the route itself is unchanged
     requestCalcBusRoute()
 }
 
-function naptanTagsAction(e, stop, suggestion, addition) {
+function naptanTagsForm(stop, suggestion, addition) {
     const fillable = suggestion?.tags && Object.keys(suggestion.tags).length
     if (!fillable && !addition) return null
 
-    return {
-        label: addition ? "NaPTAN <b>tags</b> ✓" : "NaPTAN <b>tags</b>",
-        onClick: () =>
-            showNaptanTagsForm(e.latlng, {
-                tags: addition?.tags ?? suggestion.tags,
-                added: Boolean(addition),
-                onAdd: () => {
-                    addTagAddition(stop, suggestion.tags)
-                    onTagAdditionsChanged()
-                },
-                onRemove: () => {
-                    removeTagAddition(stop)
-                    onTagAdditionsChanged()
-                },
-            }),
-    }
+    return buildTagFillForm({
+        title: addition ? "NaPTAN tags to add" : "Tags the stop is missing",
+        text: "Only tags the stop lacks are added; its existing tags are kept. Check this is the stop NaPTAN means.",
+        tags: addition?.tags ?? suggestion.tags,
+        added: Boolean(addition),
+        addLabel: "Add NaPTAN tags",
+        onAdd: () => {
+            addTagAddition(stop, suggestion.tags)
+            onTagAdditionsChanged()
+        },
+        onRemove: () => {
+            removeTagAddition(stop)
+            onTagAdditionsChanged()
+        },
+    })
 }
 
 const tagList = (tags) =>
@@ -716,7 +711,7 @@ const platformTagsWanted = (stop) =>
 
 // Offers the tags every bus stop platform should carry, for one already in OSM that lacks
 // any of them, or takes back those not yet uploaded.
-function platformTagsAction(e, stop) {
+function platformTagsAction(stop) {
     if (!platformTagsWanted(stop)) return null
 
     const fill = getPlatformFill(stop)
@@ -724,21 +719,16 @@ function platformTagsAction(e, stop) {
     if (!tags) return null
 
     return {
-        label: fill ? "<b>Platform</b> tags ✓" : "<b>Platform</b> tags",
-        added: Boolean(fill),
-        onClick: () =>
-            showPlatformTagsForm(e.latlng, {
-                tags: tags,
-                added: Boolean(fill),
-                onAdd: () => {
-                    addPlatformFill(stop, tags)
-                    onTagAdditionsChanged()
-                },
-                onRemove: () => {
-                    removePlatformFill(stop)
-                    onTagAdditionsChanged()
-                },
-            }),
+        label: fill ? "Platform tags ✓" : "Add platform tags",
+        title: fill
+            ? `Will be tagged ${tagList(tags)} on upload. Click to take that back.`
+            : `Bus stops should carry highway=bus_stop, public_transport=platform and bus=yes. Adds ${tagList(tags)}.`,
+        pressed: Boolean(fill),
+        onClick: () => {
+            if (fill) removePlatformFill(stop)
+            else addPlatformFill(stop, tags)
+            onTagAdditionsChanged()
+        },
     }
 }
 
@@ -750,31 +740,23 @@ const directionFor = (placement) => (placement ? travelDirectionOn(placement.seg
 
 // Where NaPTAN and the stop hold different values for a tag, the mapper decides which
 // one is right. Until every one is decided the route cannot be uploaded.
-function naptanDifferencesAction(e, stop, suggestion, collection) {
+function naptanDifferencesForm(stop, suggestion, collection) {
     const differing = suggestion?.differing
     if (!differing || !Object.keys(differing).length) return null
 
-    const outstanding = undecidedKeys(stop, differing).length
-
-    return {
-        label: outstanding ? `NaPTAN <b>differs</b> (${outstanding})` : "NaPTAN <b>differs</b>",
-        undecided: outstanding > 0,
-        onClick: () =>
-            showNaptanDifferencesForm(e.latlng, {
-                rows: Object.entries(differing).map(([tagKey, naptanValue]) => ({
-                    tagKey: tagKey,
-                    osmValue: stop.tags?.[tagKey] ?? "",
-                    naptanValue: naptanValue,
-                    decision: getDecision(stop, tagKey, naptanValue) ?? null,
-                })),
-                onDecide: (tagKey, naptanValue, decision) => {
-                    setDecision(stop, tagKey, naptanValue, decision)
-                    if (tagKey === "name" && collection.platform === stop) followNaptanRename(collection)
-                    // the popup stays up so the rest of the stop's tags can be decided too
-                    onTagAdditionsChanged({ keepPopup: true })
-                },
-            }),
-    }
+    return buildNaptanDifferencesForm({
+        rows: Object.entries(differing).map(([tagKey, naptanValue]) => ({
+            tagKey: tagKey,
+            osmValue: stop.tags?.[tagKey] ?? "",
+            naptanValue: naptanValue,
+            decision: getDecision(stop, tagKey, naptanValue) ?? null,
+        })),
+        onDecide: (tagKey, naptanValue, decision) => {
+            setDecision(stop, tagKey, naptanValue, decision)
+            if (tagKey === "name" && collection.platform === stop) followNaptanRename(collection)
+            onTagAdditionsChanged()
+        },
+    })
 }
 
 // The stops of one place: the group the server worked out, plus any stop the user has
@@ -889,7 +871,7 @@ function queueNewStopAreas() {
 }
 
 // Offers a stop area for the stops of one place, or takes back one not yet uploaded.
-function stopAreaAction(e, collection) {
+function stopAreaForm(collection) {
     if (!busStopData || !collection) return null
 
     // without knowing which stop areas are already out there, the only thing on offer
@@ -908,21 +890,13 @@ function stopAreaAction(e, collection) {
     // The place is grouped twice over already. Creating a third is the one thing that
     // would certainly be wrong, and picking one of them to complete is not ours to
     // guess at, so this says what is there and leaves it to the mapper.
-    if (found.length > 1) {
-        return {
-            label: "Stop <b>area</b> ⚠",
-            onClick: () => showStopAreaForm(e.latlng, { members: members, several: found }),
-        }
-    }
+    if (found.length > 1) return buildStopAreaForm({ members: members, several: found })
 
     // Nothing out there holds these stops, but this session put them in a stop area a
     // moment ago and the download has not caught up. Offering a relation of their own
     // again would be offering a duplicate, which is what the upload refuses.
     if (!found.length && !pending && stopAreaUploaded(members)) {
-        return {
-            label: "Stop <b>area</b> ⏳",
-            onClick: () => showStopAreaForm(e.latlng, { members: members, uploaded: true }),
-        }
+        return buildStopAreaForm({ members: members, uploaded: true })
     }
 
     const existing = found[0] ?? null
@@ -934,30 +908,24 @@ function stopAreaAction(e, collection) {
     const name = groupName(collections)
     if (!existing && !name) return null
 
-    return {
-        label: pending ? "Stop <b>area</b> ✓" : "Stop <b>area</b>",
-        queued: Boolean(pending),
-        onClick: () => {
-            const shown = shownNames(members, collections)
-            const missingKeys = new Set(missing.map((member) => member.key))
+    const shown = shownNames(members, collections)
+    const missingKeys = new Set(missing.map((member) => member.key))
 
-            showStopAreaForm(e.latlng, {
-                name: existing?.name || name,
-                existing: existing,
-                members: shown,
-                missing: shown.filter((member) => missingKeys.has(member.key)),
-                queued: Boolean(pending),
-                onAdd: () => {
-                    addStopArea(members, name, existing)
-                    onStopAreasChanged()
-                },
-                onRemove: () => {
-                    declineStopArea(members)
-                    onStopAreasChanged()
-                },
-            })
+    return buildStopAreaForm({
+        name: existing?.name || name,
+        existing: existing,
+        members: shown,
+        missing: shown.filter((member) => missingKeys.has(member.key)),
+        queued: Boolean(pending),
+        onAdd: () => {
+            addStopArea(members, name, existing)
+            onStopAreasChanged()
         },
-    }
+        onRemove: () => {
+            declineStopArea(members)
+            onStopAreasChanged()
+        },
+    })
 }
 
 // The members as the form lists them: a stop being renamed by this changeset is shown by
@@ -979,6 +947,7 @@ function shownNames(members, collections) {
 function onStopAreasChanged() {
     clearBusStopsPopup()
     updateBusStopsVisibility()
+    refreshStopPanel()
     // a stop area is a change of its own, even when the route itself is untouched
     requestCalcBusRoute()
 }
@@ -1034,6 +1003,261 @@ export function undecidedDisagreementStops() {
     }
 
     return result
+}
+
+// ---------------------------------------------------------------------------------------
+// The sidebar's "Bus stop" section: everything about the stop last right-clicked.
+// ---------------------------------------------------------------------------------------
+
+export function selectStop(stop) {
+    clearBusStopsPopup()
+    selectedKey = stopKey(stop)
+    updateBusStopsVisibility()
+    refreshStopPanel()
+}
+
+function deselectStop() {
+    selectedKey = null
+    updateBusStopsVisibility()
+    refreshStopPanel()
+}
+
+const findCollection = (key) =>
+    busStopData?.find(
+        (entry) => (entry.platform && stopKey(entry.platform) === key) || (entry.stop && stopKey(entry.stop) === key),
+    ) ?? null
+
+// a way the route splits carries a suffixed id, which OSM knows nothing about
+const osmId = (stop) => stop.id.split("_")[0]
+
+function textNote(text, className = "all-tags-empty") {
+    const element = document.createElement("div")
+    element.className = className
+    element.textContent = text
+    return element
+}
+
+function partContent(...elements) {
+    const content = document.createElement("div")
+    content.className = "stop-part"
+    content.append(...elements.filter(Boolean))
+    return content
+}
+
+function refreshStopPanel() {
+    const collection = selectedKey ? findCollection(selectedKey) : null
+    if (!collection) {
+        selectedKey = null
+        clearStopPanel()
+        return
+    }
+
+    const platform = collection.platform
+    const main = platform ?? collection.stop
+    const existing = !isNewStop(main)
+
+    const parts = []
+
+    // the stop's own tags: editable for a platform in OSM, read-only otherwise
+    const edit = platform ? editStopForm(collection) : null
+    parts.push({
+        id: "tags",
+        title: "Tags",
+        badge: platform && getStopEdit(platform) ? { text: "edited" } : null,
+        content: partContent(
+            edit ??
+                renderTagSectionsElement(
+                    tagSections({ platform: platform, stop: platform ? null : collection.stop }),
+                ),
+        ),
+    })
+
+    if (platform && existing && relationTags?.route === "bus") {
+        const suggestion = naptanTagSuggestions.get(stopKey(platform))
+        const outstanding = undecidedKeys(platform, suggestion?.differing).length
+        parts.push({
+            id: "naptan",
+            title: "NaPTAN",
+            // only a stop the route calls at holds up the upload
+            badge: outstanding ? { text: `${outstanding} to decide`, warning: platform.member } : null,
+            content: naptanPart(collection),
+        })
+    }
+
+    parts.push({
+        id: "grouping",
+        title: "Stop position & area",
+        badge: platform && (hasStopPosition(platform) || pendingStopAreaFor(groupMembers([collection]).map((m) => m.key)))
+            ? { text: "queued" }
+            : null,
+        content: groupingPart(collection),
+    })
+
+    const actions = []
+    const platformTags = platform ? platformTagsAction(platform) : null
+    if (platformTags) actions.push(platformTags)
+
+    actions.push({
+        label: "Zoom to",
+        title: "Centre the map on this stop",
+        onClick: () => map.setView(main.latLng, Math.max(map.getZoom(), 18)),
+    })
+
+    if (existing) {
+        actions.push({
+            label: "View on OSM",
+            title: "Open this stop on openstreetmap.org",
+            onClick: () => openInOpenStreetMap(`${main.type}/${osmId(main)}`),
+        })
+        actions.push({
+            label: "Edit in iD",
+            title: "Open this stop in the iD editor, in a new tab",
+            onClick: () =>
+                window.open(`${osmUrl}/edit?editor=id&${main.type}=${osmId(main)}`, "_blank", "noopener"),
+        })
+    }
+
+    showStopPanel({
+        key: selectedKey,
+        title: nameOf(main) || getBusCollectionName(collection) || "Unnamed stop",
+        meta: [
+            existing ? `${main.type}/${osmId(main)}` : "new stop",
+            platform ? "platform" : "stop position only",
+            main.member ? "served by this route" : "not in this route",
+        ].join(" · "),
+        onClose: deselectStop,
+        parts: parts,
+        actions: actions,
+    })
+}
+
+function renderTagSectionsElement(sections) {
+    const content = document.createElement("div")
+    content.append(renderTagSections(sections))
+    return content
+}
+
+// the NaPTAN record the stop stands for, the others nearby, and what NaPTAN has to say
+function naptanPart(collection) {
+    const platform = collection.platform
+    const key = stopKey(platform)
+    const link = getNaptanLink(platform)
+    const code =
+        link?.atcoCode ||
+        (naptanMatched.get(key) ?? "").split(";")[0] ||
+        platform.tags?.["naptan:AtcoCode"] ||
+        null
+
+    const candidates = naptanRecordsFor(platform, code ? [code] : [])
+    const linked = link ?? candidates?.find((record) => record.atcoCode === code) ?? null
+    const suggestion = naptanTagSuggestions.get(key)
+
+    const content = partContent(
+        buildNaptanLink({
+            linked: linked,
+            code: code,
+            byHand: Boolean(link),
+            candidates: candidates,
+            onLink: (record) => relinkNaptan(platform, record),
+        }),
+        naptanTagsForm(platform, suggestion, getTagAddition(platform)),
+        naptanDifferencesForm(platform, suggestion, collection),
+    )
+    content.classList.add("naptan-part")
+    content.dataset.stopKey = key
+    return content
+}
+
+// Asked for once per stop the sidebar shows, and kept: NaPTAN changes daily at most.
+// Only the NaPTAN part is redrawn when they arrive, so typing in the tag table above is
+// left alone.
+function naptanRecordsFor(stop, codes) {
+    const key = stopKey(stop)
+    if (naptanRecords.has(key)) return naptanRecords.get(key)
+
+    naptanRecords.set(key, null)
+
+    fetch("/naptan_stops", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ latLng: stop.latLng, codes: codes }),
+    })
+        .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`NaPTAN lookup failed - ${r.status}`))))
+        .then((data) => naptanRecords.set(key, data.stops ?? []))
+        .catch((error) => {
+            console.error(error)
+            naptanRecords.set(key, [])
+        })
+        .finally(() => {
+            const shown = document.querySelector(`#stop-panel .naptan-part[data-stop-key="${key}"]`)
+            const collection = findCollection(key)
+            if (shown && collection) shown.replaceWith(naptanPart(collection))
+        })
+
+    return null
+}
+
+// The mapper says the stop stands for a different NaPTAN record from the one matching
+// found. What NaPTAN has to fill in and to decide on is worked out against that one
+// instead, here rather than by the server, which only ever compared the first.
+function relinkNaptan(stop, record) {
+    setNaptanLink(stop, record)
+    applyNaptanLink(stopKey(stop), record)
+    onTagAdditionsChanged()
+}
+
+function applyNaptanLink(key, record) {
+    const stop = findCollection(key)?.platform
+    if (!stop || stopKey(stop) !== key) return
+
+    const { tags, differing } = naptanComparison(stop.tags ?? {}, record.tags)
+    naptanTagSuggestions.set(key, { type: stop.type, id: stop.id, atcoCode: record.atcoCode, tags, differing })
+    naptanMatched.set(key, record.atcoCode)
+    // it is mapped now, so it is no longer offered as a stop OSM is missing
+    naptanStops = naptanStops.filter((naptanStop) => naptanStop.atcoCode !== record.atcoCode)
+}
+
+// the stop position on the road and the stop area the place is grouped in
+function groupingPart(collection) {
+    const platform = collection.platform
+    const elements = []
+
+    const positionForm = stopPositionForm(collection)
+    if (positionForm) elements.push(positionForm)
+    else if (collection.stop && collection.stop !== platform && !hasStopPosition(platform ?? {}))
+        elements.push(
+            renderTagSectionsElement([
+                {
+                    label: `Stop position · ${collection.stop.type}/${osmId(collection.stop)}`,
+                    tags: collection.stop.tags ?? {},
+                },
+            ]),
+        )
+    else if (platform && !collection.stop && canAddStops())
+        elements.push(
+            textNote(
+                platform.member
+                    ? "No route road is close enough for a stop position."
+                    : "Add the stop to the route to give it a stop position.",
+            ),
+        )
+
+    const areaForm = stopAreaForm(collection)
+    if (areaForm) elements.push(areaForm)
+    else {
+        const area = stopSummary(collection).area
+        elements.push(
+            textNote(
+                area
+                    ? `In stop area “${area.name || "unnamed"}”${area.id ? ` (relation/${area.id})` : ""}.`
+                    : stopAreasKnown()
+                      ? "No other stop nearby to group with."
+                      : "Stop areas were not checked for this download.",
+            ),
+        )
+    }
+
+    return partContent(...elements)
 }
 
 // new stops are bus platforms; tram stops are tagged differently and sit on the track

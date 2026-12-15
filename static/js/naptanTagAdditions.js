@@ -159,9 +159,81 @@ const acceptedDecisions = () => Array.from(decisions.values()).filter((entry) =>
 
 export const acceptedCount = () => acceptedDecisions().length
 
+// every decision made about one stop, for when what it is being compared with changes
+export function clearDecisions(stop) {
+    const prefix = `${additionKey(stop)}|`
+    for (const key of decisions.keys()) if (key.startsWith(prefix)) decisions.delete(key)
+}
+
+// The NaPTAN record the mapper linked a stop to by hand, in place of the one matching
+// found (or did not find). Kept here rather than with the download, which every merge
+// replaces, so a fresh download is given it again.
+const links = new Map()
+
+export const getNaptanLink = (stop) => links.get(additionKey(stop))
+
+export function setNaptanLink(stop, record) {
+    links.set(additionKey(stop), record)
+    // fills and answers were about the record it was linked to before
+    removeTagAddition(stop)
+    clearDecisions(stop)
+}
+
+export const naptanLinks = () => Array.from(links.entries())
+
+// Mirrors NAPTAN_KEYS and missing_tags() / differing_tags() in naptan_tags.py: what a
+// stop lacks of a NaPTAN record, to fill in, and what it holds differently, to decide.
+export const NAPTAN_KEYS = [
+    "name",
+    "ref",
+    "local_ref",
+    "naptan:AtcoCode",
+    "naptan:NaptanCode",
+    "naptan:CommonName",
+    "naptan:Indicator",
+    "naptan:Street",
+    "naptan:Bearing",
+    "naptan:BusStopType",
+]
+
+const CASE_INSENSITIVE_KEYS = new Set(["name", "naptan:CommonName", "naptan:Indicator", "naptan:Street"])
+
+const LOCAL_REF_RE = /^(?:stop|stand|stance|bay)\s+([a-z0-9]{1,4})$/i
+
+export function stopLetter(localRef) {
+    const value = (localRef ?? "").trim()
+    const match = value.match(LOCAL_REF_RE)
+    return match ? match[1].toUpperCase() : value.toUpperCase()
+}
+
+export function naptanComparison(osmTags, naptanTags) {
+    const tags = {}
+    const differing = {}
+
+    for (const key of NAPTAN_KEYS) {
+        const naptanValue = (naptanTags[key] ?? "").trim()
+        const osmValue = (osmTags[key] ?? "").trim()
+        if (!naptanValue) continue
+
+        if (!osmValue) {
+            tags[key] = naptanTags[key]
+            continue
+        }
+
+        if (naptanValue === osmValue) continue
+        if (CASE_INSENSITIVE_KEYS.has(key) && osmValue.toLowerCase() === naptanValue.toLowerCase()) continue
+        if (key === "local_ref" && stopLetter(osmValue) === stopLetter(naptanValue)) continue
+
+        differing[key] = naptanValue
+    }
+
+    return { tags, differing }
+}
+
 export function clearTagAdditions() {
     additions.clear()
     decisions.clear()
+    links.clear()
     edits.clear()
     platformFills.clear()
 }

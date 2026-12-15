@@ -519,22 +519,61 @@ class NaptanStore:
 
         try:
             for bb in bbs:
-                for atco, lat, lon, tags_json in db.execute(
+                for row in db.execute(
                     'SELECT atco, lat, lon, tags FROM stops WHERE lat BETWEEN ? AND ? AND lon BETWEEN ? AND ?',
                     (bb.minlat, bb.maxlat, bb.minlon, bb.maxlon),
                 ):
-                    tags = orjson.loads(tags_json)
-                    result[atco] = NaptanStop(
-                        atcoCode=atco,
-                        name=tags['name'],
-                        indicator=tags.get('naptan:Indicator', ''),
-                        latLng=(lat, lon),
-                        tags=tags,
-                    )
+                    result[row[0]] = self._stop_from_row(*row)
         finally:
             db.close()
 
         return list(result.values())
+
+    def _stop_from_row(self, atco: str, lat: float, lon: float, tags_json: str) -> NaptanStop:
+        tags = orjson.loads(tags_json)
+        return NaptanStop(
+            atcoCode=atco,
+            name=tags['name'],
+            indicator=tags.get('naptan:Indicator', ''),
+            latLng=(lat, lon),
+            tags=tags,
+        )
+
+    def stops_near(
+        self, lat_lng: tuple[float, float], radius: float, codes: Iterable[str] = ()
+    ) -> list[tuple[NaptanStop, float]]:
+        """
+        The NaPTAN stops within `radius` metres of a point, closest first, with their
+        distance. Any of `codes` is included wherever it stands, so the record a stop is
+        linked to is there to show even when NaPTAN puts it further off.
+        """
+        if not self._db_path.exists():
+            return []
+
+        bb = BoundingBox(lat_lng[0], lat_lng[1], lat_lng[0], lat_lng[1]).extend(radius)
+        codes = tuple(set(codes))
+        found: dict[str, NaptanStop] = {}
+        db = sqlite3.connect(f'file:{self._db_path}?mode=ro', uri=True)
+
+        try:
+            for row in db.execute(
+                'SELECT atco, lat, lon, tags FROM stops WHERE lat BETWEEN ? AND ? AND lon BETWEEN ? AND ?',
+                (bb.minlat, bb.maxlat, bb.minlon, bb.maxlon),
+            ):
+                found[row[0]] = self._stop_from_row(*row)
+
+            if codes:
+                placeholders = ','.join('?' * len(codes))
+                for row in db.execute(f'SELECT atco, lat, lon, tags FROM stops WHERE atco IN ({placeholders})', codes):  # noqa: S608
+                    found[row[0]] = self._stop_from_row(*row)
+        finally:
+            db.close()
+
+        with_distance = [(stop, haversine_distance(lat_lng, stop.latLng)) for stop in found.values()]
+        return sorted(
+            ((stop, distance) for stop, distance in with_distance if distance <= radius or stop.atcoCode in codes),
+            key=lambda pair: pair[1],
+        )
 
     async def match(
         self,
