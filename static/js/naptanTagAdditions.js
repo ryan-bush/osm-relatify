@@ -190,13 +190,27 @@ export const NAPTAN_KEYS = [
     "naptan:AtcoCode",
     "naptan:NaptanCode",
     "naptan:CommonName",
-    "naptan:Indicator",
+    "naptan:ShortCommonName",
+    "naptan:Landmark",
     "naptan:Street",
+    "naptan:Crossing",
+    "naptan:Indicator",
     "naptan:Bearing",
     "naptan:BusStopType",
+    "naptan:Notes",
+    "naptan:AdministrativeAreaRef",
 ]
 
-const CASE_INSENSITIVE_KEYS = new Set(["name", "naptan:CommonName", "naptan:Indicator", "naptan:Street"])
+const CASE_INSENSITIVE_KEYS = new Set([
+    "name",
+    "naptan:CommonName",
+    "naptan:ShortCommonName",
+    "naptan:Landmark",
+    "naptan:Street",
+    "naptan:Crossing",
+    "naptan:Indicator",
+    "naptan:Notes",
+])
 
 const LOCAL_REF_RE = /^(?:stop|stand|stance|bay)\s+([a-z0-9]{1,4})$/i
 

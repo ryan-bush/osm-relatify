@@ -667,3 +667,11 @@ class TestPlatformTags:
             apply_stop_tags(element, 'node/1', {'bus': 'yes'}, {})
 
         assert e.value.status_code == 409
+
+
+def test_the_wordy_naptan_fields_differ_only_in_more_than_capitals():
+    osm = {'naptan:Landmark': 'POST OFFICE', 'naptan:AdministrativeAreaRef': '110'}
+    naptan = {'naptan:Landmark': 'Post Office', 'naptan:AdministrativeAreaRef': '111', 'naptan:Notes': 'x'}
+
+    assert differing_tags(osm, naptan) == {'naptan:AdministrativeAreaRef': '111'}
+    assert missing_tags(osm, naptan) == {'naptan:Notes': 'x'}

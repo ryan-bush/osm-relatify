@@ -198,3 +198,20 @@ test("relinking a stop drops what was decided and filled against the old record"
     assert.equal(m.getNaptanLink(stop).atcoCode, "B")
     assert.deepEqual(m.tagAdditionsPayload(), [])
 })
+
+test("the extra NaPTAN fields are suggested as the viewer suggests them", async () => {
+    const { naptanComparison } = await import("../../static/js/naptanTagAdditions.js")
+
+    const result = naptanComparison(
+        { "naptan:Landmark": "POST OFFICE", "naptan:BusStopType": "MKD" },
+        {
+            "naptan:Landmark": "Post Office",
+            "naptan:BusStopType": "CUS",
+            "naptan:AdministrativeAreaRef": "111",
+            "naptan:ShortCommonName": "Union Gv",
+        },
+    )
+
+    assert.deepEqual(result.tags, { "naptan:ShortCommonName": "Union Gv", "naptan:AdministrativeAreaRef": "111" })
+    assert.deepEqual(result.differing, { "naptan:BusStopType": "CUS" })
+})

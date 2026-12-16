@@ -43,10 +43,15 @@ NAPTAN_KEYS = (
     'naptan:AtcoCode',
     'naptan:NaptanCode',
     'naptan:CommonName',
-    'naptan:Indicator',
+    'naptan:ShortCommonName',
+    'naptan:Landmark',
     'naptan:Street',
+    'naptan:Crossing',
+    'naptan:Indicator',
     'naptan:Bearing',
     'naptan:BusStopType',
+    'naptan:Notes',
+    'naptan:AdministrativeAreaRef',
 )
 
 
@@ -57,7 +62,16 @@ PLATFORM_TAGS = {'highway': 'bus_stop', 'public_transport': 'platform', 'bus': '
 
 # The keys written in words, whose capitals are a matter of style rather than fact:
 # NaPTAN has "Police Hq" where the sign says "Police HQ". A code is left as it is.
-_CASE_INSENSITIVE_KEYS = {'name', 'naptan:CommonName', 'naptan:Indicator', 'naptan:Street'}
+_CASE_INSENSITIVE_KEYS = {
+    'name',
+    'naptan:CommonName',
+    'naptan:ShortCommonName',
+    'naptan:Landmark',
+    'naptan:Street',
+    'naptan:Crossing',
+    'naptan:Indicator',
+    'naptan:Notes',
+}
 
 
 def missing_tags(osm_tags: dict[str, str], naptan_tags: dict[str, str]) -> dict[str, str]:

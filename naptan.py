@@ -38,18 +38,26 @@ _ZONE_BUS_STOP_TYPE = 'FLX'
 # place on the map, but tagged so nobody goes looking for a pole
 _POLELESS_BUS_STOP_TYPES = frozenset(('CUS', 'HAR'))
 
+# The StopPoint fields https://wiki.openstreetmap.org/wiki/NaPTAN/Tag_mappings gives a
+# tag, as the NaPTAN Viewer suggests them
 _TAG_COLUMNS = (
     ('naptan:AtcoCode', 'ATCOCode'),
     ('naptan:NaptanCode', 'NaptanCode'),
     ('naptan:CommonName', 'CommonName'),
-    ('naptan:Indicator', 'Indicator'),
+    ('naptan:ShortCommonName', 'ShortCommonName'),
+    ('naptan:Landmark', 'Landmark'),
     ('naptan:Street', 'Street'),
+    ('naptan:Crossing', 'Crossing'),
+    ('naptan:Indicator', 'Indicator'),
     ('naptan:Bearing', 'Bearing'),
+    ('naptan:BusStopType', 'BusStopType'),
+    ('naptan:Notes', 'Notes'),
+    ('naptan:AdministrativeAreaRef', 'AdministrativeAreaCode'),
 )
 
 # bumped whenever what the database stores changes, so an older one is rebuilt on start
 # rather than serving stale tags until the next daily refresh
-DATA_VERSION = 7
+DATA_VERSION = 8
 
 # a platform nearer than this to its stop position, or to the road, could be standing at
 # either kerb
@@ -96,15 +104,14 @@ def parse_row(row: dict[str, str]) -> NaptanStop | None:
         tags['local_ref'] = letter
 
     for key, column in _TAG_COLUMNS:
-        if value := row[column].strip():
+        # a column NaPTAN stops sending leaves its tag out rather than failing the load
+        if value := row.get(column, '').strip():
             tags[key] = value
 
     # https://wiki.openstreetmap.org/wiki/NaPTAN/Tag_mappings
     if naptan_code := row['NaptanCode'].strip():
         tags['ref'] = naptan_code
 
-    if row['BusStopType'] in _POLELESS_BUS_STOP_TYPES:
-        tags['naptan:BusStopType'] = row['BusStopType']
 
     # taken from NaPTAN rather than surveyed; a mapper removes it after checking the stop
     tags['naptan:verified'] = 'no'

@@ -27,7 +27,10 @@ COLUMNS = (
     'ATCOCode',
     'NaptanCode',
     'CommonName',
+    'ShortCommonName',
+    'Landmark',
     'Street',
+    'Crossing',
     'Indicator',
     'Bearing',
     'Longitude',
@@ -36,6 +39,8 @@ COLUMNS = (
     'Northing',
     'StopType',
     'BusStopType',
+    'Notes',
+    'AdministrativeAreaCode',
     'Status',
 )
 
@@ -45,7 +50,10 @@ def _row(**overrides) -> dict[str, str]:
         'ATCOCode': '639000011',
         'NaptanCode': '23234375',
         'CommonName': 'Union Grove',
+        'ShortCommonName': '',
+        'Landmark': '',
         'Street': 'Union Grove',
+        'Crossing': '',
         'Indicator': 'o/s 103',
         'Bearing': 'SW',
         'Longitude': '-2.117499',
@@ -54,6 +62,8 @@ def _row(**overrides) -> dict[str, str]:
         'Northing': '805528',
         'StopType': 'BCT',
         'BusStopType': 'MKD',
+        'Notes': '',
+        'AdministrativeAreaCode': '111',
         'Status': 'active',
         **overrides,
     }
@@ -73,8 +83,33 @@ def test_marked_stop_becomes_platform_tags():
         'naptan:Indicator': 'o/s 103',
         'naptan:Street': 'Union Grove',
         'naptan:Bearing': 'SW',
+        'naptan:BusStopType': 'MKD',
+        'naptan:AdministrativeAreaRef': '111',
         'naptan:verified': 'no',
     }
+
+
+def test_every_naptan_field_with_a_tag_mapping_is_carried():
+    tags = parse_row(
+        _row(
+            ShortCommonName='Union Gv',
+            Landmark='Post Office',
+            Crossing='Holburn Street',
+            Notes='Outside the post office',
+        )
+    ).tags
+
+    assert tags['naptan:ShortCommonName'] == 'Union Gv'
+    assert tags['naptan:Landmark'] == 'Post Office'
+    assert tags['naptan:Crossing'] == 'Holburn Street'
+    assert tags['naptan:Notes'] == 'Outside the post office'
+
+
+def test_a_column_missing_from_the_export_is_left_out():
+    row = _row()
+    del row['Landmark']
+
+    assert 'naptan:Landmark' not in parse_row(row).tags
 
 
 @pytest.mark.parametrize(
@@ -136,8 +171,8 @@ def test_stop_without_a_pole_is_kept_and_tagged_as_such(bus_stop_type):
     assert tags['name'] == 'Union Grove'
 
 
-def test_marked_stop_is_not_given_a_stop_type():
-    assert 'naptan:BusStopType' not in parse_row(_row()).tags
+def test_marked_stop_is_given_its_stop_type_too():
+    assert parse_row(_row()).tags['naptan:BusStopType'] == 'MKD'
 
 
 @pytest.mark.parametrize('stop_type', ['BCS', 'BCQ'])
