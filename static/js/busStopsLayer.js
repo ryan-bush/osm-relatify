@@ -10,6 +10,7 @@ import {
     renderTagSections,
 } from "./busStopsContext.js"
 import { clearStopPanel, showStopPanel } from "./stopPanel.js"
+import { canFindRouteFrom, startFindRoute } from "./findRoute.js"
 import {
     addNewStop,
     clearNewStops,
@@ -1019,6 +1020,40 @@ export function undecidedDisagreementStops() {
 // The sidebar's "Bus stop" section: everything about the stop last right-clicked.
 // ---------------------------------------------------------------------------------------
 
+// The stops Find route can drive to: every one downloaded, however far from the route,
+// and the NaPTAN stops OSM is missing. Only one in OSM has a `key`, to be served by.
+export function findRouteTargets() {
+    const targets = []
+
+    for (const collection of busStopData ?? []) {
+        const main = collection.platform ?? collection.stop
+        if (!main?.latLng) continue
+        targets.push({
+            latLng: main.latLng,
+            name: getBusCollectionName(collection) || null,
+            key: stopKey(main),
+        })
+    }
+
+    for (const naptanStop of naptanStops) {
+        targets.push({ latLng: naptanStop.latLng, name: naptanStop.name || null, key: null, naptan: true })
+    }
+
+    return targets
+}
+
+// Makes the stop with `key` one the route calls at, or not; whether that changed anything.
+export function setStopServed(key, member) {
+    const collection = findCollection(key)
+    if (!collection) return false
+
+    const main = collection.platform ?? collection.stop
+    if (Boolean(main.member) === member) return false
+
+    setMemberState(busStopData.indexOf(collection), member)
+    return true
+}
+
 export function selectStop(stop) {
     draft = null
     draftLayer.clearLayers()
@@ -1114,6 +1149,14 @@ function refreshStopPanel() {
     const actions = []
     const platformTags = platform ? platformTagsAction(platform) : null
     if (platformTags) actions.push(platformTags)
+
+    if (canFindRouteFrom(main.latLng)) {
+        actions.push({
+            label: "Find route…",
+            title: "Add the roads from here to another stop, up to 10 km away",
+            onClick: () => startFindRoute(main.latLng, nameOf(main) || getBusCollectionName(collection) || "this stop"),
+        })
+    }
 
     actions.push({
         label: "Zoom to",

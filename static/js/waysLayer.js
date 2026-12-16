@@ -258,6 +258,22 @@ const addWay = (way) => {
     addGroupToLayers(way.id, group)
 }
 
+// Ways put in the route all at once, as a click on each would.
+export const addMembersList = (wayIds) => {
+    for (const wayId of wayIds) {
+        const way = waysData[wayId]
+        if (!way || way.member) continue
+
+        way.member = true
+        removeGroupFromLayers(wayId)
+        addWay(way)
+    }
+
+    onWaysDataChanged()
+
+    for (const wayId of wayIds) downloadTrigger(wayId)
+}
+
 export const removeMembersList = (wayIds) => {
     for (const wayId of wayIds) {
         if (wayId === startWay?.id || wayId === stopWay?.id) continue

@@ -39,6 +39,10 @@ export function processRelationEndpointData(fetchData) {
     }
 }
 
+// for moving the route's ends from outside the context menu
+export const setStartWay = (way) => setStartMarker(way)
+export const setStopWay = (way) => setStopMarker(way)
+
 function createEndpointIcon(iconUrl) {
     const size = 24
 

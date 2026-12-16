@@ -59,6 +59,8 @@ class FetchRelationElement:  # more like FetchRelationWay
     # "forward" or "backward" when the mapper has said which way buses use the way,
     # relative to its own direction; None to let the route use it either way
     travel: str | None = None
+    # the highway tag, which Find route uses to keep to the roads a bus would rather take
+    highway: str | None = None
 
     # automatically calculated
     length: float = None

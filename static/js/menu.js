@@ -62,6 +62,7 @@ import {
     osmUrl,
 } from "./utils.js"
 import { processDrivingSide } from "./drivingSide.js"
+import { resetFindRoute } from "./findRoute.js"
 import { processRelationEndpointData } from "./waysEndpoint.js"
 import {
     processRelationWaysData,
@@ -614,6 +615,7 @@ export const processRouteWarnings = (data) => {
 // Everything belonging to the route being edited. The master it was picked from is not
 // part of that: going back to the list is not leaving it.
 const unloadRoute = () => {
+    resetFindRoute()
     processDrivingSide(null)
     processRelationEndpointData(null)
     processRelationWaysData(null)

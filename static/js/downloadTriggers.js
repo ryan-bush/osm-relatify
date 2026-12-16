@@ -236,10 +236,22 @@ const downloadView = () => {
     )
 }
 
+// The cells not downloaded yet of those given, as {x, y}.
+export function cellsNotDownloaded(cells) {
+    const downloaded = new Set((downloadHistoryData?.history.flat() ?? []).map(({ x, y }) => `${x},${y}`))
+    return cells.filter(({ x, y }) => !downloaded.has(`${x},${y}`))
+}
+
+// Downloads the cells given, resolving true once they are on the map. Another download
+// still going is not waited for: it resolves false, as does one that fails.
+export const downloadArea = (cells, message) => downloadRegion({ area: cells }, message)
+
+export const isDownloadBusy = () => isDownloading()
+
 // One download of a region asked for as a whole: the view's `bounds`, or the cells of an
-// `area` selected on the map.
+// `area` selected on the map. Resolves whether it was downloaded.
 const downloadRegion = async (region, message) => {
-    if (!downloadHistoryData || isDownloading()) return
+    if (!downloadHistoryData || isDownloading()) return false
 
     downloadingView = true
     updateDownloadViewButton()
@@ -247,7 +259,7 @@ const downloadRegion = async (region, message) => {
 
     processDownloadTriggersAbortController = new AbortController()
 
-    fetch("/query", {
+    return fetch("/query", {
         method: "POST",
         headers: {
             "Content-Encoding": "deflate",
@@ -277,16 +289,18 @@ const downloadRegion = async (region, message) => {
                         `❌ Download failed - ${resp.status}`,
                         detail ?? "",
                     )
-                return
+                return false
             }
 
             processFetchRelationData(await resp.json())
+            return true
         })
         .catch((error) => {
             if (error.name !== "AbortError") {
                 console.error(error)
                 showMessage("danger", "❌ Download failed", error)
             }
+            return false
         })
         .finally(() => {
             downloadingView = false

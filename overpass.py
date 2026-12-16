@@ -1101,6 +1101,7 @@ class Overpass:
                 connectedTo=list(connected_ways_map[e['id']]),
                 turn_in_place_start=e['_turn_in_place_start'],
                 turn_in_place_end=e['_turn_in_place_end'],
+                highway=e['tags'].get('highway'),
             )
             for e in road_elements
         }
