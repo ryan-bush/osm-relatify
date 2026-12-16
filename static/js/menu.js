@@ -106,12 +106,15 @@ const editBackBtn = document.querySelector("#view-edit .btn-back")
 const editReloadBtn = document.querySelector("#view-edit .btn-reload")
 const editWarnings = document.getElementById("edit-warnings")
 const editSubmitBtn = document.querySelector("#view-edit .btn-next")
-const sumitBackBtn = document.querySelector("#view-submit .btn-back")
+const summarySection = document.getElementById("section-summary")
 const routeSummary = document.getElementById("route-summary")
 const routeSummaryPlan = document.getElementById("route-summary-plan")
-const submitUploadBtn = document.querySelector("#view-submit .btn-upload")
-const submitDownloadBtn = document.querySelector("#view-submit .btn-download")
+const uploadModal = document.getElementById("upload-modal")
+const submitUploadBtn = uploadModal.querySelector(".btn-upload")
+const submitDownloadBtn = uploadModal.querySelector(".btn-download")
 const submitComment = document.getElementById("submit-comment")
+
+uploadModal.querySelector(".upload-osm-host").textContent = osmUrl.replace(/^https?:\/\//, "")
 
 export let relationId = null
 
@@ -178,16 +181,22 @@ const switchView = (name) => {
         else view.hidden = true
     }
 
-    // The "Bus stop" section goes with the route: after its details while editing, and
-    // under the summary once editing is finished, where stops can still be picked.
-    const stopSection = document.getElementById("section-stop")
-    if (name === "edit") document.querySelector("#view-edit .checks").before(stopSection)
-    else if (name === "submit") document.getElementById("view-submit").append(stopSection)
+    if (name !== "edit" && uploadModal.open) uploadModal.close()
 
     activeView = name
-    // stop names beside their P S A N letters need more room than the other views
-    menuElement.classList.toggle("menu-summary", name === "submit")
+    showSummaryWidth()
 }
+
+// stop names beside their P S A N letters need more room than the rest of the sidebar,
+// so it widens while the summary is open
+const showSummaryWidth = () => {
+    menuElement.classList.toggle(
+        "menu-summary",
+        activeView === "edit" && !summarySection.hidden && summarySection.open,
+    )
+}
+
+summarySection.addEventListener("toggle", showSummaryWidth)
 
 relationIdInput.focus()
 
@@ -425,6 +434,8 @@ duplicateRelationForm.addEventListener("submit", (e) => {
 })
 
 export const processFetchRelationData = (data) => {
+    // ticks are for the route they were made on
+    summaryCheckedIndex = -1
     processRelationTags(data)
     switchView("edit")
 
@@ -592,11 +603,11 @@ export const processRouteWarnings = (data) => {
 
     if (highestSeverityLevel === 0) editSubmitBtn.hidden = false
 
-    // A change made from the summary (a stop area added to a stop zoomed to, say) keeps
-    // the summary open, unless it left the route with something to fix first.
-    if (activeView === "submit") {
+    // A change made while the upload is being confirmed (a stop area added to a stop
+    // zoomed to, say) keeps it open, unless it left the route with something to fix first.
+    if (uploadModal.open) {
         if (highestSeverityLevel === 0) submitComment.placeholder = makeDefaultComment()
-        else switchView("edit")
+        else uploadModal.close()
     }
 }
 
@@ -611,6 +622,11 @@ const unloadRoute = () => {
     processRouteMasters(null)
     unloadRelationTags()
     submitComment.value = ""
+    routeSummary.innerHTML = ""
+    routeSummaryPlan.hidden = true
+    summarySection.hidden = true
+    summaryCheckedIndex = -1
+    showSummaryWidth()
 
     relationId = null
     isCreating = false
@@ -856,9 +872,9 @@ const makeRouteComment = () => {
 }
 
 editSubmitBtn.onclick = () => {
-    // tags may have changed since the last visit to this view
+    // tags may have changed since the last upload was confirmed
     submitComment.placeholder = makeDefaultComment()
-    switchView("submit")
+    uploadModal.showModal()
 }
 
 const styleStopName = (name) => {
@@ -994,7 +1010,8 @@ let draggedIndex = null
 export const processRouteStops = (data) => {
     routeSummary.innerHTML = ""
     routeSummary.classList.remove("route-summary-pending")
-    if (activeView !== "submit") summaryCheckedIndex = -1
+    summarySection.hidden = false
+    showSummaryWidth()
 
     const ids = data.busStops.map(visitId)
     const visitCounts = new Map()
@@ -1149,10 +1166,6 @@ routeSummary.ondrop = (e) => {
     applyStopPlan(moveVisit(planFromRoute(routeData.busStops), draggedIndex, to))
 }
 
-sumitBackBtn.onclick = () => {
-    switchView("edit")
-}
-
 submitUploadBtn.onclick = async () => {
     submitUploadBtn.disabled = true
 
@@ -1217,6 +1230,7 @@ submitUploadBtn.onclick = async () => {
                 `The changeset <a href="${osmUrl}/changeset/${data.changeset_id}" target="_blank">${data.changeset_id}</a> has been uploaded.${created}${revert}`,
             )
 
+            uploadModal.close()
             resetImageryUsed()
 
             // Stop areas are read back from Overpass, which is minutes behind: the next

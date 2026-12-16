@@ -28,6 +28,21 @@ function stopPositionUploadTags(tags, routeType, direction) {
 
 const YES_NO = ["", "yes", "no"]
 
+// Whether two sets of tags say the same, an empty value counting as no tag at all.
+function sameTags(a, b) {
+    const present = (tags) => Object.entries(tags).filter(([, value]) => value !== "")
+    const left = present(a)
+    return left.length === present(b).length && left.every(([key, value]) => b[key] === value)
+}
+
+// A Save button is only blue, and only does anything, while there is something to save.
+function showSaveNeeded(button, needed) {
+    button.disabled = !needed
+    button.classList.toggle("btn-primary", needed)
+    button.classList.toggle("btn-light", !needed)
+    button.title = needed ? "" : "Nothing has changed since the last save"
+}
+
 const yesNoOptions = `
     <option value="">Unknown</option>
     <option value="yes">Yes</option>
@@ -81,7 +96,7 @@ export function buildNewStopForm({
             <div class="new-stop-tags-body"></div>
         </details>
         <div class="flex gap-2">
-            <button type="submit" class="btn btn-sm btn-primary flex-auto">${stop ? "Save" : "Add stop"}</button>
+            <button type="submit" class="btn btn-sm btn-primary flex-auto new-stop-save">${stop ? "Save" : "Add stop"}</button>
             ${stop ? '<button type="button" class="btn btn-sm btn-outline-danger new-stop-delete">Delete</button>' : ""}
         </div>`
 
@@ -149,9 +164,27 @@ export function buildNewStopForm({
         tagsBody.replaceChildren(renderTagSections(sections))
     }
 
-    refreshTags()
-    form.addEventListener("input", refreshTags)
-    form.addEventListener("change", refreshTags)
+    // a stop already placed has something to save only once the form says otherwise than
+    // it does; one not placed yet is always there to add
+    const saveButton = form.querySelector(".new-stop-save")
+    const initialStopPosition = stopPositionCheck.checked
+
+    function refreshSave() {
+        if (!stop) return
+        showSaveNeeded(
+            saveButton,
+            !sameTags(collectTags(), initialTags) || stopPositionCheck.checked !== initialStopPosition,
+        )
+    }
+
+    function refresh() {
+        refreshTags()
+        refreshSave()
+    }
+
+    refresh()
+    form.addEventListener("input", refresh)
+    form.addEventListener("change", refresh)
 
     form.onsubmit = (e) => {
         e.preventDefault()
@@ -256,7 +289,7 @@ export function buildEditStopForm({ original, tags, edited, rename = null, onSav
             <span></span>
         </label>
         <div class="flex gap-2">
-            <button type="submit" class="btn btn-sm btn-primary flex-auto">Save tags</button>
+            <button type="submit" class="btn btn-sm btn-primary flex-auto edit-stop-save">Save tags</button>
             <button type="button" class="btn btn-sm btn-outline-danger new-stop-revert" hidden>Undo edits</button>
         </div>`
 
@@ -355,6 +388,22 @@ export function buildEditStopForm({ original, tags, edited, rename = null, onSav
     refreshRename()
     form.addEventListener("input", refreshRename)
     form.addEventListener("change", refreshRename)
+
+    // Measured against what the stop says with the edits saved so far, not against OSM:
+    // those are saved already. Text that is not tags yet stays saveable, as saving is
+    // what points out the lines to fix.
+    const saveButton = form.querySelector(".edit-stop-save")
+
+    function refreshSave() {
+        const textBroken = tagTextMode && !textErrors.hidden
+        showSaveNeeded(saveButton, textBroken || !sameTags(working, tags))
+    }
+
+    refreshSave()
+    form.addEventListener("input", refreshSave)
+    form.addEventListener("change", refreshSave)
+    // the rows' ✕ and + change the tags with a click rather than an input event
+    form.addEventListener("click", () => queueMicrotask(refreshSave))
 
     form.onsubmit = (e) => {
         e.preventDefault()

@@ -126,6 +126,21 @@
             </div>
         </details>
 
+        <details class="section" id="section-summary" open hidden>
+            <summary>Route summary</summary>
+            <div class="body">
+                <div class="alert alert-light text-center text-sm py-1 px-2 mb-2">
+                    Drag ⠿ to put the stops in the order the bus serves them, and use ⋯ to serve
+                    a stop again or make it pick up or set down only. Clicking a stop ticks it off
+                    to help you check the route; 🔍 zooms to it.
+                </div>
+
+                <div id="route-summary-plan" hidden></div>
+
+                <div id="route-summary"></div>
+            </div>
+        </details>
+
         <details class="section" id="section-stop" open>
             <summary>Bus stop</summary>
             <div class="body" id="stop-panel">
@@ -142,48 +157,39 @@
         </div>
     </div>
 
-    <div class="view" hidden id="view-submit">
-        <h5 class="title">
-            Route summary
-            <a class="relation-url" target="_blank">🔗</a>
-        </h5>
-        <div class="body">
-            <div class="flex justify-between gap-3 mb-2">
-                <button class="btn btn-link btn-back p-0">« Go back</button>
-                <a class="naptan-viewer-route text-sm" target="_blank" hidden
-                    title="See this route against NaPTAN and the timetables">NaPTAN Viewer ↗</a>
-            </div>
+</div>
 
-            <div class="alert alert-light text-center text-sm py-1 px-2 mb-2">
-                Drag ⠿ to put the stops in the order the bus serves them, and use ⋯ to serve
-                a stop again or make it pick up or set down only. Clicking a stop ticks it off
-                to help you check the route; 🔍 zooms to it.
-            </div>
-
-            <div id="route-summary-plan" hidden></div>
-
-            <div id="route-summary"></div>
-
-            <div class="mb-2">
-                <label class="block text-sm mb-1" for="submit-comment">Changeset comment</label>
-                <input type="text" class="form-control form-control-sm" id="submit-comment" maxlength="255">
-            </div>
-
-            <div class="actions">
-                <div class="mb-1">
-                    <button class="btn btn-primary btn-upload w-full">
-                        <img src="/static/img/brands/openstreetmap.webp" class="icon" alt="OpenStreetMap logo"
-                            height="22">
-                        Upload to OSM
-                    </button>
-                </div>
-                <div>
-                    <button class="btn btn-sm btn-secondary btn-download w-full">💾 Download .osc</button>
-                </div>
-            </div>
-        </div>
+<dialog class="modal" id="upload-modal" aria-labelledby="upload-modal-title">
+    <div class="modal-header">
+        <h5 class="modal-title" id="upload-modal-title">Upload to OpenStreetMap</h5>
+        <form method="dialog">
+            <button class="btn-close" aria-label="Close">&times;</button>
+        </form>
     </div>
 
-</div>
+    <div class="modal-body">
+        <p class="mb-3 text-sm">
+            Your changes go to <b class="upload-osm-host"></b> as one changeset. Check the route
+            summary in the sidebar before you upload.
+        </p>
+
+        <div class="mb-3">
+            <label class="block text-sm mb-1" for="submit-comment">Changeset comment</label>
+            <input type="text" class="form-control form-control-sm" id="submit-comment" maxlength="255">
+        </div>
+
+        <div class="flex flex-wrap gap-2">
+            <button class="btn btn-primary btn-upload flex-auto">
+                <img src="/static/img/brands/openstreetmap.webp" class="icon" alt="OpenStreetMap logo"
+                    height="22">
+                Upload to OSM
+            </button>
+            <button class="btn btn-secondary btn-download">💾 Download .osc</button>
+            <form method="dialog">
+                <button class="btn btn-light">Cancel</button>
+            </form>
+        </div>
+    </div>
+</dialog>
 
 {% endmacro %}
