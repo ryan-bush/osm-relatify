@@ -32,8 +32,11 @@ import {
 } from "./masterPicker.js"
 import { hideDownloadBar, imageryUsedPayload, map, resetImageryUsed, showDownloadBar } from "./map.js"
 import {
+    currentRouteMasters,
     detachingRouteMasters,
+    isDetaching,
     pendingRouteMaster,
+    routeMastersKnown,
     routeMasterChangeCount,
     routeMasterPayload,
 } from "./routeMasters.js"
@@ -470,8 +473,8 @@ const tagList = (keys) => {
     return bold.length === 1 ? bold[0] : `${bold.slice(0, -1).join(", ")} and ${bold.at(-1)}`
 }
 
-// What the route's tags are missing: the ones it cannot be uploaded without, and the ones
-// it is better for having.
+// What the route is missing: the tags it cannot be uploaded without, and the tags and
+// route master it is better for having.
 const routeTagChecks = () => {
     if (relationTags === null) return []
 
@@ -482,26 +485,49 @@ const routeTagChecks = () => {
     if (required.length)
         checks.push({
             required: true,
-            keys: required,
+            focus: () => focusRouteTag(required[0]),
             message: `The route has no ${tagList(required)}. Fill ${required.length === 1 ? "it" : "them"} in under Route details before uploading.`,
         })
 
     if (missing("operator"))
         checks.push({
             required: false,
-            keys: ["operator"],
+            focus: () => focusRouteTag("operator"),
             message: "The route has no <b>operator</b>: the company that runs the buses.",
         })
 
     if (missing("opening_hours"))
         checks.push({
             required: false,
-            keys: ["opening_hours"],
+            focus: () => focusRouteTag("opening_hours"),
             message:
                 "The route has no <b>opening_hours</b>. In PTv2, variants of a line that run at different times (a weekday route and a Sunday one, say) are told apart by when they run, so each should say it, as in <code>Mo-Fr 06:30-19:00</code>.",
         })
 
+    // A route is in no route master once every one it is in is being left, unless one is
+    // queued for it. Whether it is in one at all is only known if Overpass could say.
+    const masters = currentRouteMasters()
+    if (
+        routeMastersKnown() &&
+        pendingRouteMaster() === null &&
+        masters.every((master) => isDetaching(master.id))
+    )
+        checks.push({
+            required: false,
+            focus: focusRouteMaster,
+            message:
+                "The route is not in a <b>route master</b>. A route master groups every variant of a line (each direction, and any that run at different times), so add it to the line's one, or create one.",
+        })
+
     return checks
+}
+
+// Opens the Route master section, where one can be picked or created.
+const focusRouteMaster = () => {
+    document.getElementById("section-route").open = true
+    const section = document.getElementById("section-route-master")
+    section.open = true
+    section.scrollIntoView({ block: "center" })
 }
 
 // Opens Route details and puts the caret in the tag's field.
@@ -636,7 +662,8 @@ export const processRouteWarnings = (data) => {
 
     // A route is found by its name and ref, and from and to say which way it runs, so it
     // is not uploaded without them. operator and opening_hours are what tell variants of
-    // the same line apart, so their absence is said but does not hold the upload.
+    // the same line apart, and a route master gathers them, so their absence is said but
+    // does not hold the upload.
     const tagChecks = routeTagChecks()
 
     for (const check of tagChecks) {
@@ -650,7 +677,7 @@ export const processRouteWarnings = (data) => {
             </div>
         </div>`)
 
-        child.querySelector("button.primary").onclick = () => focusRouteTag(check.keys[0])
+        child.querySelector("button.primary").onclick = check.focus
         editWarnings.appendChild(child)
     }
 
