@@ -18,6 +18,7 @@ const FEATURED_KEYS = [
     "to",
     "network",
     "operator",
+    "opening_hours",
     "colour",
     "roundtrip",
 ]

@@ -462,6 +462,61 @@ const updateNaptanViewerLinks = () => {
     }
 }
 
+const REQUIRED_ROUTE_TAGS = ["name", "ref", "from", "to"]
+
+// "<b>name</b>, <b>ref</b> and <b>to</b>"
+const tagList = (keys) => {
+    const bold = keys.map((key) => `<b>${key}</b>`)
+    return bold.length === 1 ? bold[0] : `${bold.slice(0, -1).join(", ")} and ${bold.at(-1)}`
+}
+
+// What the route's tags are missing: the ones it cannot be uploaded without, and the ones
+// it is better for having.
+const routeTagChecks = () => {
+    if (relationTags === null) return []
+
+    const missing = (key) => (relationTags[key] ?? "").trim() === ""
+    const checks = []
+
+    const required = REQUIRED_ROUTE_TAGS.filter(missing)
+    if (required.length)
+        checks.push({
+            required: true,
+            keys: required,
+            message: `The route has no ${tagList(required)}. Fill ${required.length === 1 ? "it" : "them"} in under Route details before uploading.`,
+        })
+
+    if (missing("operator"))
+        checks.push({
+            required: false,
+            keys: ["operator"],
+            message: "The route has no <b>operator</b>: the company that runs the buses.",
+        })
+
+    if (missing("opening_hours"))
+        checks.push({
+            required: false,
+            keys: ["opening_hours"],
+            message:
+                "The route has no <b>opening_hours</b>. In PTv2, variants of a line that run at different times (a weekday route and a Sunday one, say) are told apart by when they run, so each should say it, as in <code>Mo-Fr 06:30-19:00</code>.",
+        })
+
+    return checks
+}
+
+// Opens Route details and puts the caret in the tag's field.
+const focusRouteTag = (key) => {
+    document.getElementById("section-route").open = true
+
+    for (const tr of document.querySelectorAll("#edit-tags tr")) {
+        if (tr.querySelector(".key")?.textContent !== key) continue
+        const field = tr.querySelector("input, select")
+        field?.scrollIntoView({ block: "center" })
+        field?.focus()
+        return
+    }
+}
+
 export const processRouteWarnings = (data) => {
     updateNaptanViewerLinks()
 
@@ -579,6 +634,26 @@ export const processRouteWarnings = (data) => {
         editWarnings.appendChild(child)
     }
 
+    // A route is found by its name and ref, and from and to say which way it runs, so it
+    // is not uploaded without them. operator and opening_hours are what tell variants of
+    // the same line apart, so their absence is said but does not hold the upload.
+    const tagChecks = routeTagChecks()
+
+    for (const check of tagChecks) {
+        if (check.required) highestSeverityLevel = Math.max(highestSeverityLevel, 1)
+
+        const child = createElementFromHTML(`
+        <div class="warning warning-${check.required ? "HIGH" : "LOW"}">
+            <div class="warning-message">${check.message}</div>
+            <div class="btn-group-vertical ml-2">
+                <button class="btn primary btn-primary">Show me</button>
+            </div>
+        </div>`)
+
+        child.querySelector("button.primary").onclick = () => focusRouteTag(check.keys[0])
+        editWarnings.appendChild(child)
+    }
+
     // Stop areas are looked up by a second Overpass query, and one that fails leaves the
     // application unable to tell a place that has no stop area from one it simply could
     // not ask about. It stops offering them rather than offer to create a second
@@ -599,7 +674,7 @@ export const processRouteWarnings = (data) => {
 
     editSubmitBtn.classList.toggle(
         "mt-2",
-        data.warnings.length > 0 || undecided.length > 0 || areasUnknown,
+        data.warnings.length > 0 || undecided.length > 0 || areasUnknown || tagChecks.length > 0,
     )
 
     if (highestSeverityLevel === 0) editSubmitBtn.hidden = false
