@@ -2,13 +2,8 @@
 // roads a bus would most likely drive between them are added to the route, for the mapper
 // to check. One pair of stops at a time; anything it added can be taken back in one go.
 
-import { corridorCells } from "./areaCells.js"
 import { findRouteTargets, setStopServed } from "./busStopsLayer.js"
-import {
-    cellsNotDownloaded,
-    downloadArea,
-    isDownloadBusy,
-} from "./downloadTriggers.js"
+import { isDownloaded } from "./downloadTriggers.js"
 import { map } from "./map.js"
 import { showMessage } from "./messageBox.js"
 import {
@@ -17,18 +12,9 @@ import {
     MAX_STRAIGHT_DISTANCE,
     nearestMemberWay,
 } from "./routeSearch.js"
-import {
-    createElementFromHTML,
-    downloadGridSize,
-    downloadMaxCells,
-    escapeHtml,
-} from "./utils.js"
+import { createElementFromHTML, escapeHtml } from "./utils.js"
 import { setStartWay, setStopWay, startWay, stopWay } from "./waysEndpoint.js"
 import { addMembersList, removeMembersList, waysData } from "./waysLayer.js"
-
-// how far either side of the line between the stops is downloaded before looking: roads
-// are seldom straight, and a cell is about a kilometre across anyway
-const CORRIDOR_WIDTH = 1000 // metres
 
 // how close, on screen, a click must be to a stop to be taken for it
 const SNAP_PIXELS = 14
@@ -37,7 +23,7 @@ map.createPane("findRoute").style.zIndex = 460
 // the drive found, over the route's own ways, until it is kept or taken back
 map.createPane("findRouteResult").style.zIndex = 400
 
-// "idle", "picking" a second stop, "working" on it, or showing a "result"
+// "idle", "picking" a second stop, or showing a "result"
 let state = "idle"
 let origin = null // { latLng, name }
 let mouse = null
@@ -77,7 +63,6 @@ export const canFindRouteFrom = (latLng) =>
     Boolean(waysData) && nearestMemberWay(waysData, latLng) !== null
 
 export function startFindRoute(latLng, name) {
-    if (state === "working") return
     if (state === "result") keepResult()
     if (state === "picking") stopPicking()
 
@@ -177,14 +162,24 @@ function snapTarget(latlng) {
     return best ?? { latLng: [latlng.lat, latlng.lng], name: null, key: null }
 }
 
+// Why a drive cannot be looked for to `target`, or null if it can. Only the roads already
+// downloaded are searched, so a stop beyond them is the mapper's to download first.
+function unreachable(target) {
+    const d = distance(origin.latLng, target.latLng)
+    const what = target.name ? `“${target.name}”` : "This place"
+
+    if (d > MAX_STRAIGHT_DISTANCE)
+        return `${what} is ${(d / 1000).toFixed(1)} km away, too far.`
+    if (!isDownloaded(target.latLng))
+        return `${what} is outside the downloaded area. Download it first, with “Download this view” or a line drawn along the route.`
+    return null
+}
+
 function onPickMouseMove(e) {
     mouse = snapTarget(e.latlng)
     pickLayer?.rubberBand.setLatLngs([origin.latLng, mouse.latLng])
     pickLayer?.rubberBand.setStyle({
-        color:
-            distance(origin.latLng, mouse.latLng) > MAX_STRAIGHT_DISTANCE
-                ? "#dc3545"
-                : "#0d6efd",
+        color: unreachable(mouse) ? "#dc3545" : "#0d6efd",
     })
     updatePanel()
 }
@@ -198,7 +193,7 @@ function onPickKeyDown(e) {
 
 function onPickClick(e) {
     const target = snapTarget(e.latlng)
-    if (distance(origin.latLng, target.latLng) > MAX_STRAIGHT_DISTANCE) {
+    if (unreachable(target)) {
         mouse = target
         updatePanel()
         return
@@ -208,39 +203,7 @@ function onPickClick(e) {
     run(target)
 }
 
-async function run(target) {
-    state = "working"
-    updatePanel("Downloading the roads between the stops…")
-
-    const cells = cellsNotDownloaded(
-        corridorCells(
-            [origin.latLng, target.latLng],
-            downloadGridSize,
-            CORRIDOR_WIDTH,
-        ),
-    )
-
-    if (cells.length > downloadMaxCells) {
-        return fail(
-            `That needs ${cells.length} map cells downloaded, more than the ${downloadMaxCells} allowed at once.`,
-        )
-    }
-
-    if (cells.length > 0) {
-        if (isDownloadBusy())
-            return fail(
-                "Another download is still going. Try again once it has finished.",
-            )
-        const downloaded = await downloadArea(
-            cells,
-            "Downloading the roads between the stops...",
-        )
-        if (!downloaded)
-            return fail("The roads between the stops could not be downloaded.")
-    }
-
-    updatePanel("Looking for the roads between the stops…")
-
+function run(target) {
     const result = findRoute({
         ways: waysData,
         from: origin.latLng,
@@ -352,15 +315,16 @@ function updatePanel(message) {
         text.textContent = `Click the stop to find the route to from “${origin.name}”, up to ${MAX_STRAIGHT_DISTANCE / 1000} km away.`
         if (!mouse) {
             status.textContent =
-                "Stops in reach are circled. Esc or right-click to cancel."
+                "Stops in reach are circled. Only the downloaded area is searched. Esc or right-click to cancel."
             return
         }
         const d = distance(origin.latLng, mouse.latLng)
         const what = mouse.name ? `“${mouse.name}”` : "This place"
-        if (d > MAX_STRAIGHT_DISTANCE) {
+        const reason = unreachable(mouse)
+        if (reason) {
             status.classList.add("text-red-600")
             status.classList.remove("text-slate-500")
-            status.textContent = `${what} is ${(d / 1000).toFixed(1)} km away, too far.`
+            status.textContent = reason
         } else {
             status.textContent = `${what}, ${d < 1000 ? `${Math.round(d)} m` : `${(d / 1000).toFixed(1)} km`} away.`
         }

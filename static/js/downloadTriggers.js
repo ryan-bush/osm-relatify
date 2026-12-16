@@ -236,17 +236,12 @@ const downloadView = () => {
     )
 }
 
-// The cells not downloaded yet of those given, as {x, y}.
-export function cellsNotDownloaded(cells) {
-    const downloaded = new Set((downloadHistoryData?.history.flat() ?? []).map(({ x, y }) => `${x},${y}`))
-    return cells.filter(({ x, y }) => !downloaded.has(`${x},${y}`))
+// Whether the place at [lat, lng] is in a cell that has been downloaded.
+export function isDownloaded([lat, lng]) {
+    const x = Math.floor(lng / downloadGridSize)
+    const y = Math.floor(lat / downloadGridSize)
+    return (downloadHistoryData?.history.flat() ?? []).some((cell) => cell.x === x && cell.y === y)
 }
-
-// Downloads the cells given, resolving true once they are on the map. Another download
-// still going is not waited for: it resolves false, as does one that fails.
-export const downloadArea = (cells, message) => downloadRegion({ area: cells }, message)
-
-export const isDownloadBusy = () => isDownloading()
 
 // One download of a region asked for as a whole: the view's `bounds`, or the cells of an
 // `area` selected on the map. Resolves whether it was downloaded.

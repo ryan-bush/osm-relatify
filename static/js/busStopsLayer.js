@@ -105,6 +105,9 @@ let stopAreaReach = 300
 // position: kept as a key so a fresh download, which brings new objects, still finds it.
 let selectedKey = null
 
+// whether the stop shown in the sidebar was offered Find route when it was last drawn
+let findRouteOffered = false
+
 // the NaPTAN records near each stop the sidebar has shown, by key; null while loading
 const naptanRecords = new Map()
 
@@ -1054,6 +1057,22 @@ export function setStopServed(key, member) {
     return true
 }
 
+// The roads of the route changed. The sidebar is not drawn again for that, as it would
+// lose a form being filled in, unless the stop it shows has come within reach of the
+// route, or gone out of it, and Find route is to be offered or taken away.
+export function refreshFindRouteAction() {
+    // a stop placed this session; a draft not placed yet has no Find route to offer
+    if (draft) {
+        if (draft.kind === "new" && canFindRouteFrom(draft.stop.latLng) !== findRouteOffered) showDraft()
+        return
+    }
+
+    if (!selectedKey) return
+    const collection = findCollection(selectedKey)
+    const main = collection && (collection.platform ?? collection.stop)
+    if (main && canFindRouteFrom(main.latLng) !== findRouteOffered) refreshStopPanel()
+}
+
 export function selectStop(stop) {
     draft = null
     draftLayer.clearLayers()
@@ -1150,7 +1169,8 @@ function refreshStopPanel() {
     const platformTags = platform ? platformTagsAction(platform) : null
     if (platformTags) actions.push(platformTags)
 
-    if (canFindRouteFrom(main.latLng)) {
+    findRouteOffered = canFindRouteFrom(main.latLng)
+    if (findRouteOffered) {
         actions.push({
             label: "Find route…",
             title: "Add the roads from here to another stop, up to 10 km away",
@@ -1441,6 +1461,9 @@ function showDraft() {
     // the form's own "All tags" lists what the stop will carry on upload
     const parts = [{ id: "new-stop", title: "Details", content: partContent(form) }]
 
+    // a stop placed already can be driven from, as one in OSM can
+    findRouteOffered = Boolean(stop) && canFindRouteFrom(latLng)
+
     showStopPanel({
         key: stop ? stopKey(stop) : `draft:${kind}:${naptanStop?.atcoCode ?? latLng.join(",")}`,
         title: stop ? stop.name || newStopTitle(stop) : newStopTitle(null, naptanStop?.tags),
@@ -1452,6 +1475,15 @@ function showDraft() {
         onClose: closeDraft,
         parts: parts,
         actions: [
+            ...(findRouteOffered
+                ? [
+                      {
+                          label: "Find route…",
+                          title: "Add the roads from here to another stop, up to 10 km away",
+                          onClick: () => startFindRoute(stop.latLng, stop.tags?.name || "the new stop"),
+                      },
+                  ]
+                : []),
             {
                 label: "Zoom to",
                 title: "Centre the map on this stop",

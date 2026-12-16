@@ -1,4 +1,4 @@
-import { updateBusStopsVisibility } from "./busStopsLayer.js"
+import { refreshFindRouteAction, updateBusStopsVisibility } from "./busStopsLayer.js"
 import { downloadTrigger } from "./downloadTriggers.js"
 import { canvasRenderer, isImageryActive, map } from "./map.js"
 import { showContextMenu, startWay, stopWay } from "./waysEndpoint.js"
@@ -104,6 +104,7 @@ function onWaysDataChanged() {
 
     updateWaysVisibility()
     updateBusStopsVisibility()
+    refreshFindRouteAction()
 
     requestCalcBusRoute()
 }
@@ -258,7 +259,8 @@ const addWay = (way) => {
     addGroupToLayers(way.id, group)
 }
 
-// Ways put in the route all at once, as a click on each would.
+// Ways put in the route all at once, as a click on each would, except that nothing is
+// downloaded around them: Find route keeps to the area the mapper downloaded.
 export const addMembersList = (wayIds) => {
     for (const wayId of wayIds) {
         const way = waysData[wayId]
@@ -270,8 +272,6 @@ export const addMembersList = (wayIds) => {
     }
 
     onWaysDataChanged()
-
-    for (const wayId of wayIds) downloadTrigger(wayId)
 }
 
 export const removeMembersList = (wayIds) => {
