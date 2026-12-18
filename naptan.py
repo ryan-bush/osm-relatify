@@ -6,7 +6,7 @@ import sqlite3
 import time
 from collections import Counter
 from collections.abc import Iterable, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from itertools import chain, pairwise
 from math import atan2, ceil, cos, degrees, hypot, radians
 from pathlib import Path
@@ -22,6 +22,7 @@ from models.bounding_box import BoundingBox
 from models.download_history import DownloadHistory
 from models.fetch_relation import FetchRelationBusStopCollection
 from models.naptan_stop import NaptanStop, NaptanTagSuggestion
+from naptan_dismissals import DISMISSALS, drop_dismissed_names
 from naptan_tags import differing_tags, indicator_letter, missing_tags, stop_letter
 from osgb import grid_to_lat_lng
 from overpass import optimize_cells_and_get_bbs
@@ -594,7 +595,13 @@ class NaptanStore:
 
         bbs, _ = optimize_cells_and_get_bbs(cells, start_horizontal=True)
         naptan_stops = await asyncio.to_thread(self.stops_within, bbs)
-        return await asyncio.to_thread(match_stops, naptan_stops, bus_stop_collections, roads)
+        matches, dismissals = await asyncio.gather(
+            asyncio.to_thread(match_stops, naptan_stops, bus_stop_collections, roads),
+            DISMISSALS.for_codes(stop.atcoCode for stop in naptan_stops),
+        )
+        # a name the NaPTAN Viewer has been told is right is not put to the mapper again
+        tag_suggestions = drop_dismissed_names(matches.tag_suggestions, naptan_stops, bus_stop_collections, dismissals)
+        return replace(matches, tag_suggestions=tag_suggestions)
 
     def inactive_codes(self, codes: Iterable[str]) -> frozenset[str]:
         codes = tuple(set(codes))

@@ -270,6 +270,10 @@ NAPTAN_ENABLED = os.getenv('NAPTAN_ENABLED', '1').strip().lower() in ('1', 'true
 NAPTAN_DATA_DIR = Path(os.getenv('NAPTAN_DATA_DIR', 'data'))
 NAPTAN_MAX_AGE = 24 * 3600  # seconds
 
+# The NaPTAN Viewer, whose dismissed stop issues (a name checked and found right, say) are
+# not raised again here. Set to empty to raise every issue.
+NAPTAN_VIEWER_URL = os.getenv('NAPTAN_VIEWER_URL', 'https://naptan.ryan-bush.com').strip()
+
 assert DOWNLOAD_RELATION_GRID_CELL_EXPAND * 111_111 > BUS_COLLECTION_SEARCH_AREA * 2
 
 if SENTRY_DSN := os.getenv('SENTRY_DSN'):
