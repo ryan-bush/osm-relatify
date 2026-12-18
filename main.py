@@ -59,6 +59,7 @@ from models.final_route import FinalRoute, WarningSeverity
 from models.route_master import RouteMaster
 from models.stop_plan import StopPlanEntry
 from naptan import NAPTAN, Roads
+from naptan_dismissals import DISMISSALS
 from naptan_tags import StopTagAddition
 from openstreetmap import OpenStreetMap
 from overpass import Overpass
@@ -645,6 +646,7 @@ async def post_calc_bus_route(ws: WebSocket, _=Depends(require_user_details)):
                 route = sort_and_upgrade_members(route, relation_members, model.stopPlan)
 
                 inactive_naptan_codes = await NAPTAN.find_inactive(route.busStops) if NAPTAN_ENABLED else frozenset()
+                naptan_dismissals = await DISMISSALS.for_codes(inactive_naptan_codes)
 
                 final_route = check_for_issues(
                     route=route,
@@ -655,6 +657,7 @@ async def post_calc_bus_route(ws: WebSocket, _=Depends(require_user_details)):
                     relation_members=relation_members,
                     inactive_naptan_codes=inactive_naptan_codes,
                     driving_side=model.drivingSide,
+                    naptan_dismissals=naptan_dismissals,
                 )
 
                 response = deflate_compress(orjson.dumps(final_route, option=orjson.OPT_STRICT_INTEGER))

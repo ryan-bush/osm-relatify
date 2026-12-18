@@ -10,6 +10,7 @@ from models.element_id import ElementId
 from models.fetch_relation import FetchRelationBusStopCollection, FetchRelationElement
 from models.final_route import FinalRoute, FinalRouteWarning, WarningSeverity
 from models.relation_member import RelationMember
+from naptan_dismissals import INACTIVE_SERVED, Dismissals, is_dismissed
 from relation_builder import sort_bus_on_path
 
 # a route can pass a stop in both directions; stretches this much further away than the
@@ -80,9 +81,16 @@ def _check_for_bus_stop_not_reached(
 def _check_for_bus_stop_inactive_in_naptan(
     route: FinalRoute,
     inactive_naptan_codes: frozenset[str],
+    dismissals: Dismissals | None = None,
 ) -> FinalRouteWarning | None:
+    def dismissed(collection: FetchRelationBusStopCollection, code: str) -> bool:
+        # a stop the NaPTAN Viewer has been told is still served, whatever NaPTAN says
+        return dismissals is not None and is_dismissed(dismissals, code, INACTIVE_SERVED, collection.platform)
+
     inactive = tuple(
-        collection.best.id for collection in route.busStops if collection.atco_codes & inactive_naptan_codes
+        collection.best.id
+        for collection in route.busStops
+        if any(not dismissed(collection, code) for code in collection.atco_codes & inactive_naptan_codes)
     )
     if inactive:
         return FinalRouteWarning(
@@ -287,13 +295,15 @@ def check_for_issues(
     # empty unless NaPTAN is enabled
     inactive_naptan_codes: frozenset[str] = frozenset(),
     driving_side: str = 'right',
+    # the NaPTAN Viewer's, for the stops above
+    naptan_dismissals: Dismissals | None = None,
 ) -> FinalRoute:
     warnings = (
         _check_for_unused_ways(route, ways),
         _check_for_end_not_reached(route, end_way),
         _check_for_bus_stop_far_away(route, bus_stop_collections),
         _check_for_bus_stop_not_reached(route, bus_stop_collections),
-        _check_for_bus_stop_inactive_in_naptan(route, inactive_naptan_codes),
+        _check_for_bus_stop_inactive_in_naptan(route, inactive_naptan_codes, naptan_dismissals),
         _check_for_bus_stop_serving_other_direction(route),
         _check_for_bus_stop_on_far_kerb(route, driving_side),
         _check_for_not_enough_bus_stops(route),
