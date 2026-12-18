@@ -349,3 +349,34 @@ def test_workers_stop_at_the_deadline_rather_than_their_iteration_cap(monkeypatc
     # the workers ran, and handed back unexplored work instead of finishing it
     assert worker_stacks
     assert all(worker_stacks)
+
+
+@pytest.mark.parametrize(
+    ('oneway', 'travel', 'starts'),
+    [
+        (True, None, [True]),
+        (False, None, [True, False]),
+        (False, 'backward', [False]),
+        # marked to be driven against its oneway: the mapper's say goes
+        (True, 'backward', [False]),
+    ],
+)
+def test_the_search_starts_the_way_the_start_way_can_be_driven(cul_de_sac_chain, monkeypatch, oneway, travel, starts):
+    """Llangefni: Church Street is oneway, and the 54 starts and ends on it.
+
+    Starting against the oneway passed the Post Office on the far side, so the route
+    could only serve it at the end and never at the start.
+    """
+    start_way = ElementId('0')
+    cul_de_sac_chain[start_way] = replace(cul_de_sac_chain[start_way], oneway=oneway, travel=travel)
+    started = []
+
+    def record_starts(_graph, _ways, _end_way, _bus_map, stack, best_path, **_kwargs):
+        started.extend(element.path[0].is_start for element in stack)
+        return [], best_path
+
+    monkeypatch.setattr(route_module, 'modified_dfs_worker', record_starts)
+
+    _search(cul_de_sac_chain)
+
+    assert sorted(started, reverse=True) == starts
