@@ -568,12 +568,16 @@ async def modified_dfs(
             complete_length=ways[start_way].length,
         )
 
-    # entered at its start is driven forwards, and at its end backwards; only a direction
-    # the mapper set rules one out, as the route has always been free to start either way
+    # entered at its start is driven forwards, and at its end backwards. A oneway, or a
+    # direction the mapper set, rules one out: starting a round trip against the oneway
+    # passes its first stop on the far side, so the route can only serve it at the end.
     stack: list[StackElement] = []
-    if ways[start_way].travel != 'backward':
+    if drivable_forward(ways[start_way]):
         stack.append(init_stack_element(start_start_key))
-    if ways[start_way].travel != 'forward':
+    if drivable_backward(ways[start_way]):
+        stack.append(init_stack_element(start_end_key))
+    if not stack:
+        # a way marked to be driven against its oneway: the mapper's say is all there is
         stack.append(init_stack_element(start_end_key))
 
     best_path = BestPathCollection(valid=BestPath.zero(), invalid=BestPath.zero())
