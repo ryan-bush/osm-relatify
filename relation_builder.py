@@ -16,7 +16,7 @@ from config import BUS_COLLECTION_SEARCH_AREA, CHANGESET_ID_PLACEHOLDER, CREATED
 from cython_lib.geoutils import haversine_distance, radians_tuple
 from models.element_id import ElementId, element_id, split_element_id
 from models.fetch_relation import FetchRelationBusStopCollection, FetchRelationElement
-from models.final_route import FinalRoute
+from models.final_route import FinalRoute, FinalRouteWay
 from models.osm_change import OsmChange
 from models.relation_member import RelationMember
 from models.stop_plan import StopPlanEntry, StopRole
@@ -221,6 +221,153 @@ def _unsplit_way_ids(way_ids: list[ElementId]) -> list[ElementId]:
         i += way_id_parts.max_num
 
     return result
+
+
+class _PieceRun(NamedTuple):
+    way_id: int
+    extra_nums: list[int]
+    members: list[RelationMember]
+
+
+def _piece_runs(members: Sequence[RelationMember]) -> list[_PieceRun | RelationMember]:
+    """The route's members, with each stretch it drives along one split way as one run."""
+    result: list[_PieceRun | RelationMember] = []
+    step: int | None = None
+
+    for member in members:
+        parts = split_element_id(member.id) if member.type == 'way' else None
+
+        if parts is None or parts.extra_num is None:
+            result.append(member)
+            step = None
+            continue
+
+        last = result[-1] if result else None
+        if isinstance(last, _PieceRun) and last.way_id == parts.id:
+            offset = parts.extra_num - last.extra_nums[-1]
+            if offset in (1, -1) and step in (None, offset):
+                last.extra_nums.append(parts.extra_num)
+                last.members.append(member)
+                step = offset
+                continue
+
+        result.append(_PieceRun(parts.id, [parts.extra_num], [member]))
+        step = None
+
+    return result
+
+
+def _join_pieces(pieces: Sequence[FetchRelationElement], new_id: ElementId) -> FetchRelationElement:
+    first, last = pieces[0], pieces[-1]
+    nodes = list(first.nodes)
+    lat_lngs = list(first.latLngs)
+    connected_to: list[ElementId] = []
+
+    for piece in pieces[1:]:
+        nodes.extend(piece.nodes[1:])
+        lat_lngs.extend(piece.latLngs[1:])
+    for piece in pieces:
+        connected_to.extend(c for c in piece.connectedTo if c not in connected_to)
+
+    return replace(
+        first,
+        id=new_id,
+        member=any(piece.member for piece in pieces),
+        nodes=nodes,
+        latLngs=lat_lngs,
+        connectedTo=connected_to,
+        turn_in_place_end=last.turn_in_place_end,
+        length=None,
+        midpoint=None,
+    )
+
+
+def merge_split_pieces(route: FinalRoute) -> FinalRoute:
+    """
+    Split a way only where the route gets on or off it.
+
+    A way is cut into pieces at every junction so the route can turn there. Most of those
+    cuts are of no use once the route is known: a route that drives most of a way, leaves
+    it for a detour, then comes back, needs the way cut in two, not at each side road.
+    Neighbouring pieces the route drives straight through are joined back together here,
+    and the pieces are numbered again.
+    """
+    runs = _piece_runs(route.members)
+    run_way_ids = {run.way_id for run in runs if isinstance(run, _PieceRun)}
+    if not run_way_ids:
+        return route
+
+    pieces: dict[int, dict[int, FetchRelationElement]] = defaultdict(dict)
+    max_nums: dict[int, int] = {}
+    for way in chain((route_way.way for route_way in route.ways), route.extraWaysToUpdate):
+        parts = split_element_id(way.id)
+        if parts.id in run_way_ids and parts.extra_num is not None:
+            pieces[parts.id][parts.extra_num] = way
+            max_nums[parts.id] = parts.max_num
+
+    # a way whose pieces did not all come with the route is left as it is, for the
+    # checks made on it later to report
+    mergeable = {
+        way_id for way_id, way_pieces in pieces.items() if set(way_pieces) == set(range(1, max_nums[way_id] + 1))
+    }
+    if not mergeable:
+        return route
+
+    # where each way must stay cut: after piece n, wherever the route gets on or off
+    cuts: dict[int, set[int]] = defaultdict(set)
+    for run in runs:
+        if not isinstance(run, _PieceRun) or run.way_id not in mergeable:
+            continue
+        low, high = min(run.extra_nums), max(run.extra_nums)
+        if low > 1:
+            cuts[run.way_id].add(low - 1)
+        if high < max_nums[run.way_id]:
+            cuts[run.way_id].add(high)
+
+    # old piece number to the piece it becomes part of, and those new pieces
+    new_number: dict[int, dict[int, int]] = {}
+    joined: dict[int, list[FetchRelationElement]] = {}
+    for way_id in mergeable:
+        max_num = max_nums[way_id]
+        groups: list[list[int]] = [[]]
+        for extra_num in range(1, max_num + 1):
+            groups[-1].append(extra_num)
+            if extra_num in cuts[way_id] and extra_num < max_num:
+                groups.append([])
+
+        new_number[way_id] = {extra_num: i for i, group in enumerate(groups, 1) for extra_num in group}
+        joined[way_id] = [
+            _join_pieces(
+                [pieces[way_id][n] for n in group],
+                element_id(way_id) if len(groups) == 1 else element_id(way_id, extra_num=i, max_num=len(groups)),
+            )
+            for i, group in enumerate(groups, 1)
+        ]
+
+    members: list[RelationMember] = []
+    used: set[ElementId] = set()
+    for run in runs:
+        if not isinstance(run, _PieceRun):
+            members.append(run)
+            continue
+        if run.way_id not in mergeable:
+            members.extend(run.members)
+            continue
+        numbers = [new_number[run.way_id][n] for n in run.extra_nums]
+        for number in dict.fromkeys(numbers):
+            way = joined[run.way_id][number - 1]
+            members.append(RelationMember(id=way.id, type='way', role=run.members[0].role))
+            used.add(way.id)
+
+    # the ways are only looked up by id from here on, so each new piece needs to be there once
+    route_ways = [route_way for route_way in route.ways if split_element_id(route_way.way.id).id not in mergeable]
+    route_ways.extend(
+        FinalRouteWay(way=way, reversed_latLngs=False) for ways in joined.values() for way in ways if way.id in used
+    )
+    extra_ways = [way for way in route.extraWaysToUpdate if split_element_id(way.id).id not in mergeable]
+    extra_ways.extend(way for ways in joined.values() for way in ways if way.id not in used)
+
+    return replace(route, ways=tuple(route_ways), members=tuple(members), extraWaysToUpdate=tuple(extra_ways))
 
 
 def get_relation_members(relation: dict) -> list[RelationMember]:
@@ -571,6 +718,8 @@ async def build_osm_change(
     route_master: RouteMasterChange | None = None,
     route_master_detach: Sequence[int] = (),
 ) -> OsmChange:
+    route = merge_split_pieces(route)
+
     split_ways_mutable: set[int] = set()
     native_id_element_ids_map: dict[int, dict[int, ElementId]] = defaultdict(dict)
     element_id_unique_map: dict[ElementId, int] = {}
