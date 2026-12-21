@@ -450,7 +450,8 @@ def build_query(
                 # unnamed too: one mapped without a name is still the stop, and NaPTAN
                 # would otherwise offer a second one on top of it. Nor does it need
                 # public_transport: a bare highway=bus_stop is the platform all the same.
-                f'node[highway=bus_stop]({bb});'
+                # Ways as well as nodes, as some stops are drawn as an area.
+                f'nw[highway=bus_stop]({bb});'
                 f'out tags center qt;'
                 # and one mapped the other way round, a platform that never says highway=bus_stop
                 f'node[public_transport=platform][bus=yes][!highway]({bb});'
