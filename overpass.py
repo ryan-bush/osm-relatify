@@ -380,6 +380,10 @@ def build_bb_query(relation_id: int, timeout: int) -> str:
     return overpass_settings(timeout, 64) + f'rel({relation_id});way(r);out ids bb qt;'
 
 
+def build_ways_bb_query(way_ids: Iterable[int], timeout: int) -> str:
+    return overpass_settings(timeout, 64) + f'way(id:{",".join(map(str, way_ids))});out ids bb qt;'
+
+
 class DownloadExtras(NamedTuple):
     """What the area download carries on top of the area itself."""
 
@@ -1017,13 +1021,29 @@ class Overpass:
         ref: str = '',
         route_value: str = '',
         member_way_ids: tuple[int, ...] = (),
+        # the ways to download around and make members, instead of those Overpass has for the
+        # relation
+        way_ids: tuple[int, ...] = (),
+        # The time the map data must reach, as OSM writes it. A way split by an upload moments
+        # ago is still whole in an instance that has not caught up, and a route made from that
+        # would be left with a gap.
+        data_since: str = '',
     ) -> QueryRelationResult:
         if download_targets is None:
             timeout = 60
-            query = build_bb_query(relation_id, timeout)
+            query = build_ways_bb_query(way_ids, timeout) if way_ids else build_bb_query(relation_id, timeout)
             r = await overpass_post(query, timeout)
 
-            elements: list[dict] = r.json()['elements']
+            data = r.json()
+            elements: list[dict] = data['elements']
+
+            # both are UTC to the second, so they compare as text
+            if data_since and data.get('osm3s', {}).get('timestamp_osm_base', data_since) < data_since:
+                raise HTTPException(
+                    status.HTTP_503_SERVICE_UNAVAILABLE,
+                    'The map data does not include your last upload yet. Wait a minute or two and try again.',
+                )
+
             if not elements:
                 raise HTTPException(status.HTTP_400_BAD_REQUEST, 'Relation is empty, which is not supported')
 

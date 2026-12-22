@@ -175,6 +175,18 @@ class FetchRelationBusStopCollection:
 
 
 @dataclass(frozen=True, kw_only=True, slots=True)
+class RouteConversion:
+    """What it takes to make a route mapped before PTv2 into one."""
+
+    # the tags to change, for the mapper to see as edits of their own
+    tags: dict[str, str]
+    # every member the relation had, which the return route is later created from
+    members: list[dict]
+    # whether it looks to run one way only already, so there is no return to create from it
+    oneWay: bool = False
+
+
+@dataclass(frozen=True, kw_only=True, slots=True)
 class FetchRelation:
     fetchMerge: bool
     nameOrRef: str
@@ -208,6 +220,8 @@ class FetchRelation:
     # route masters that other routes with the same ref belong to, offered to link into.
     # None, again, when they could not be looked up.
     routeMasterCandidates: list[RouteMaster] | None = field(default_factory=list)
+    # set when the route is not a PTv2 one yet
+    conversion: RouteConversion | None = None
 
 
 def relation_member_way_ids(relation: dict) -> list[int]:

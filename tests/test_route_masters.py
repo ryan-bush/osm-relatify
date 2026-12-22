@@ -191,7 +191,7 @@ class TestBuildRouteMasterView:
     # a master may hold a route tagged in a way this application does not read, and an
     # Edit button that fails is worse than saying so
     def test_a_route_it_cannot_open_says_so_too(self):
-        view = self._view(members=(('relation', 1),), elements=[_route(id=1, tags={'type': 'route', 'route': 'bus'})])
+        view = self._view(members=(('relation', 1),), elements=[_route(id=1, tags={'type': 'route', 'route': 'ferry'})])
 
         assert view.routes[0].editable is False
 

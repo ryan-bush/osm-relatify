@@ -62,7 +62,11 @@ def apply_tag_changes(
     if not changed_keys and not removed_keys:
         return False
 
-    protected = sorted((changed_keys | removed_keys) & protected_keys)
+    protected = (changed_keys | removed_keys) & protected_keys
+    # the one change to them made here: an older route becoming a PTv2 one
+    if edited.get('public_transport:version') == '2':
+        protected -= {'public_transport:version'}
+    protected = sorted(protected)
     if protected:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, f'These tags cannot be edited here: {", ".join(protected)}')
 

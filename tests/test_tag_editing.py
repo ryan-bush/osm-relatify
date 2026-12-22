@@ -89,6 +89,17 @@ def test_protected_tags_cannot_be_changed(relation, key):
     assert key in exc_info.value.detail
 
 
+@pytest.mark.parametrize('before', [None, '1'])
+def test_an_older_route_can_become_a_ptv2_one(relation, before):
+    original = {k: v for k, v in ORIGINAL.items() if k != 'public_transport:version'}
+    if before is not None:
+        original['public_transport:version'] = before
+    relation['tag'] = [{'@k': k, '@v': v} for k, v in original.items()]
+
+    assert apply_tag_changes(relation, original, dict(ORIGINAL)) is True
+    assert tags_of(relation)['public_transport:version'] == '2'
+
+
 def test_protected_tags_cannot_be_removed(relation):
     edited = {k: v for k, v in ORIGINAL.items() if k != 'public_transport:version'}
 

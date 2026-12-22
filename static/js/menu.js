@@ -1,6 +1,7 @@
 import {
     busStopData,
     processBusStopData,
+    removeStopsList,
     routeAtcoCode,
     selectStop,
     stopSummary,
@@ -48,10 +49,24 @@ import {
 } from "./routeMastersView.js"
 import { showMessage } from "./messageBox.js"
 import {
+    dismissReturn,
+    endConversion,
+    isCreatingReturn,
+    isOneWay,
+    isOtherDirectionWarning,
+    isPtv2Conversion,
+    noteConversionUploaded,
+    pendingReturn,
+    setOneWay,
+    startConversion,
+    startReturn,
+} from "./ptv2Conversion.js"
+import {
     processRelationTags,
     relationTags,
     relationTagsOriginal,
     setRecalcHandler,
+    setRelationTag,
     setTagsChangedHandler,
     unloadRelationTags,
 } from "./relationTagEditor.js"
@@ -113,6 +128,10 @@ const editSubmitBtn = document.querySelector("#view-edit .btn-next")
 const summarySection = document.getElementById("section-summary")
 const routeSummary = document.getElementById("route-summary")
 const routeSummaryPlan = document.getElementById("route-summary-plan")
+const conversionSteps = document.getElementById("conversion-steps")
+const conversionOneWay = conversionSteps.querySelector("input")
+const returnOfferPanel = document.getElementById("return-offer")
+const returnCreateBtn = returnOfferPanel.querySelector(".btn-return-create")
 const uploadModal = document.getElementById("upload-modal")
 const submitUploadBtn = uploadModal.querySelector(".btn-upload")
 const submitDownloadBtn = uploadModal.querySelector(".btn-download")
@@ -189,6 +208,7 @@ const switchView = (name) => {
 
     activeView = name
     showSummaryWidth()
+    showReturnOffer()
 }
 
 // stop names beside their P S A N letters need more room than the rest of the sidebar,
@@ -255,6 +275,7 @@ const loadRelation = (id, setBusy) => {
             }
 
             processFetchRelationData(data)
+            if (data.conversion) showConversionMessage()
         })
         .catch((error) => {
             console.error(error)
@@ -437,10 +458,128 @@ duplicateRelationForm.addEventListener("submit", (e) => {
     )
 })
 
+// ---------------------------------------------------------------------------------------
+// Converting a route mapped before PTv2
+// ---------------------------------------------------------------------------------------
+
+const showConversionMessage = () =>
+    showMessage(
+        "warning",
+        "🔀 This route needs converting to PTv2",
+        (isOneWay()
+            ? "It is not tagged as PTv2, but it looks to run one way only already, so there is nothing to split. " +
+              "Check its ways and stops, and upload.<br><br>If it does hold the line there and back, untick " +
+              "<b>Already runs one way only</b> in the sidebar to create the return route as well."
+            : "It was mapped the older way, where one relation can hold the whole line, there and back. " +
+              "PTv2 wants a separate route for each direction, so it is converted in two steps:" +
+              '<ol class="list-decimal pl-5 my-2">' +
+              "<li><b>Make this relation run one way.</b> Check <b>START</b> and <b>END</b>, take out the ways and " +
+              "stops only used on the way back, and upload.</li>" +
+              "<li><b>Create the return route.</b> You are offered this after uploading. It starts from the ways " +
+              "and stops this relation has now, with the ends swapped.</li>" +
+              "</ol>" +
+              "If the other direction already has a relation of its own, tick <b>Already runs one way only</b> " +
+              "in the sidebar.") +
+            "<br><br>The PTv2 version tag is set for you. Nothing changes in OpenStreetMap until you upload.",
+    )
+
+const conversionText = () => {
+    if (isCreatingReturn())
+        return (
+            "<b>Converting to PTv2, step 2 of 2: the return route.</b> Where the way out follows a one-way street, " +
+            "click the ways used to come back, to close the gap. Then take out the ways and stops only used on " +
+            "the way out, check <b>name</b>, <b>from</b> and <b>to</b>, and upload."
+        )
+    if (isOneWay())
+        return "<b>Converting to PTv2.</b> Check the ways and stops from <b>START</b> to <b>END</b>, and upload."
+    return (
+        "<b>Converting to PTv2, step 1 of 2: one direction.</b> Keep only the ways and stops the bus uses from " +
+        "<b>START</b> to <b>END</b>, and upload. You can create the return route after that."
+    )
+}
+
+const showConversionSteps = () => {
+    conversionSteps.hidden = !isPtv2Conversion()
+    if (conversionSteps.hidden) return
+
+    conversionSteps.querySelector(".conversion-text").innerHTML = conversionText()
+    conversionSteps.querySelector("label").hidden = isCreatingReturn()
+    conversionOneWay.checked = isOneWay()
+}
+
+conversionOneWay.onchange = () => {
+    setOneWay(conversionOneWay.checked)
+    showConversionSteps()
+}
+
+// not over a route being edited, which starting the return would replace
+function showReturnOffer() {
+    const offer = pendingReturn()
+    returnOfferPanel.hidden = offer === null || activeView === "edit"
+    if (offer) returnOfferPanel.querySelector(".return-offer-name").textContent = offer.name
+}
+
+returnOfferPanel.querySelector(".btn-return-dismiss").onclick = () => {
+    dismissReturn()
+    showReturnOffer()
+}
+
+// the list of variants loading again after an upload, which would replace the return if it
+// finished after it
+let masterReload = Promise.resolve()
+
+returnCreateBtn.onclick = async () => {
+    const offer = pendingReturn()
+    if (offer === null || returnCreateBtn.disabled || !confirmLeavingMaster()) return
+
+    const defaultInnerText = returnCreateBtn.innerText
+    const setBusy = (busy) => {
+        returnCreateBtn.disabled = busy
+        returnCreateBtn.innerText = busy ? "Creating..." : defaultInnerText
+    }
+
+    setBusy(true)
+    await masterReload
+
+    startNewRoute(
+        { duplicateFrom: offer.id, returnMembers: offer.members },
+        setBusy,
+        "Could not start the return route",
+        () => {
+            startReturn()
+            showConversionSteps()
+            // the warnings may have been drawn already, without what is offered for a return
+            if (routeData !== null) processRouteWarnings(routeData)
+            showMessage(
+                "info",
+                "↩️ Return route started",
+                `This is a <b>new route</b>, running the other way from ` +
+                    `<a href="${osmUrl}/relation/${offer.id}" target="_blank">#${offer.id}</a>. ` +
+                    "Add the ways it is missing, take out the ways and stops only used on the way out, and check " +
+                    "<b>name</b>, <b>from</b>, <b>via</b> and <b>to</b> in the tag table before uploading.",
+            )
+        },
+    )
+}
+
 export const processFetchRelationData = (data) => {
     // ticks are for the route they were made on
     summaryCheckedIndex = -1
     processRelationTags(data)
+
+    // a further download is of the route already open, which keeps the step it is at
+    if (!data.fetchMerge) {
+        endConversion()
+
+        if (data.conversion) {
+            startConversion(data.conversion)
+            // set as edits, so what OSM has stays the baseline they are compared with
+            for (const [key, value] of Object.entries(data.conversion.tags)) setRelationTag(key, value)
+        }
+
+        showConversionSteps()
+    }
+
     switchView("edit")
 
     // order is important here
@@ -551,6 +690,11 @@ export const processRouteWarnings = (data) => {
     editWarnings.innerHTML = ""
     let highestSeverityLevel = 0
 
+    // With a gap in a route being converted, what lies beyond it is unused and not reached,
+    // and taking all of that out at once would take most of the route with it.
+    const hasConversionGap =
+        isPtv2Conversion() && data.warnings.some((warning) => warning.message === "The stop point is not reached")
+
     for (const warning of data.warnings) {
         // the relation's members are untouched, but the changeset still has its tags or
         // stop tags to change, or a route master to put it in
@@ -590,9 +734,11 @@ export const processRouteWarnings = (data) => {
                 // deselect all
                 removeMembersList(warning.extra)
             }
+            if (hasConversionGap) child.querySelector("button.secondary").remove()
 
             editWarnings.appendChild(child)
         } else if (
+            (isPtv2Conversion() && isOtherDirectionWarning(warning.message)) ||
             warning.message === "Some stops are far away" ||
             warning.message === "Some stops are not reached" ||
             warning.message === "Some stops are inactive in NaPTAN" ||
@@ -618,6 +764,16 @@ export const processRouteWarnings = (data) => {
                 if (stop)
                     if (stop.platform) map.setView(stop.platform.latLng, 19)
                     else map.setView(stop.stop.latLng, 19)
+            }
+
+            // an older route lists the stops of both directions, so these are likely the
+            // other one's
+            if (!hasConversionGap && isPtv2Conversion() && isOtherDirectionWarning(warning.message)) {
+                const button = createElementFromHTML(
+                    '<button class="btn secondary btn-outline-danger">Deselect all</button>',
+                )
+                button.onclick = () => removeStopsList(warning.extra)
+                child.querySelector(".btn-group-vertical").appendChild(button)
             }
 
             editWarnings.appendChild(child)
@@ -735,6 +891,8 @@ const unloadRoute = () => {
     relationId = null
     isCreating = false
     newRouteType = null
+    endConversion()
+    showConversionSteps()
     resetStopPlan()
     clearRouteData()
 }
@@ -840,7 +998,7 @@ masterReloadBtn.onclick = () => {
     const id = routeMasterViewId()
     if (id === null) return
 
-    loadRelation(id, (busy) => {
+    masterReload = loadRelation(id, (busy) => {
         masterBackBtn.disabled = busy
         masterReloadBtn.disabled = busy
         masterReloadBtn.innerText = busy ? "Reloading..." : "↻ Reload"
@@ -1328,10 +1486,15 @@ submitUploadBtn.onclick = async () => {
                 ? `<br><br><i>Something broke? Use <a href="https://revert.monicz.dev/?changesets=${data.changeset_id}" target="_blank">this tool</a> to revert it.</i>`
                 : ""
 
+            const returnToCreate = noteConversionUploaded(relationId, relationTags)
+                ? "<br><br><b>Next: the return route.</b> This relation now runs one way only. " +
+                  "Click <b>Create the return route</b> in the sidebar for the other direction."
+                : ""
+
             showMessage(
                 "success",
                 "✅ Upload successful",
-                `The changeset <a href="${osmUrl}/changeset/${data.changeset_id}" target="_blank">${data.changeset_id}</a> has been uploaded.${created}${revert}`,
+                `The changeset <a href="${osmUrl}/changeset/${data.changeset_id}" target="_blank">${data.changeset_id}</a> has been uploaded.${created}${returnToCreate}${revert}`,
             )
 
             uploadModal.close()

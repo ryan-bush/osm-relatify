@@ -124,7 +124,8 @@ const makeRouteRow = (route) => {
         const edit = document.createElement("button")
         edit.type = "button"
         edit.className = "btn btn-sm btn-outline-primary"
-        edit.textContent = done.has(route.id) ? "Edit again" : "Edit"
+        const isPtv2 = route.tags?.["public_transport:version"] === "2"
+        edit.textContent = done.has(route.id) ? "Edit again" : isPtv2 ? "Edit" : "Convert to PTv2"
         edit.onclick = () => onEdit(route.id)
         actions.appendChild(edit)
     } else if (!route.described) {
@@ -140,7 +141,7 @@ const makeRouteRow = (route) => {
     } else {
         actions.appendChild(
             makeNote(
-                "Not a PTv2 route this application can open, so it is left alone here.",
+                "Not a bus or tram route this application can open, so it is left alone here.",
             ),
         )
     }

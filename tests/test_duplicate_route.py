@@ -36,7 +36,7 @@ class FakeOsm:
         self._relations = {r['id']: r for r in relations}
         self.parents_asked = []
 
-    async def get_relation(self, relation_id, json: bool = True):  # noqa: ARG002
+    async def get_relation(self, relation_id, json: bool = True, fresh: bool = False):  # noqa: ARG002
         return self._relations[int(relation_id)]
 
     async def get_relations(self, relation_ids, json: bool = True):  # noqa: ARG002
@@ -51,7 +51,7 @@ class FakeOverpass:
     def __init__(self):
         self.asked = []
 
-    async def query_relation(self, relation_id, download_hist, download_targets, route_type, ref, route_value, member_way_ids):  # noqa: ARG002
+    async def query_relation(self, relation_id, download_hist, download_targets, route_type, ref, route_value, member_way_ids, **_):  # noqa: ARG002
         self.asked.append({'relation_id': relation_id, 'ref': ref, 'member_way_ids': member_way_ids})
 
         return QueryRelationResult(
