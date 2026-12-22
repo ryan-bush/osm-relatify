@@ -1225,7 +1225,7 @@
     max-height: 40vh;
     overflow-y: auto;
   }
-  .edit-stop-form .table-tags .key {
+  .new-stop-form .table-tags .key {
     width: 1%;
     white-space: nowrap;
   }

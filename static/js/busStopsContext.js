@@ -53,7 +53,8 @@ export const newStopTitle = (stop, tags) =>
     stop ? "New bus stop" : tags?.["naptan:AtcoCode"] ? "Add this stop from NaPTAN" : "Add a bus stop here"
 
 // Adds a new stop when `stop` is null, starting from `tags` if given, otherwise edits
-// that pending stop. Tags the form has no field for, such as naptan:*, are kept.
+// that pending stop. Tags the form has no field for, such as naptan:*, are rows of a tag
+// table below the fields, where more can be added.
 // `stopPosition` is { available, checked }; onSave is given the tags and whether a stop
 // position on the road was asked for.
 export function buildNewStopForm({
@@ -86,13 +87,23 @@ export function buildNewStopForm({
                 <select class="form-select form-select-sm" name="bench">${yesNoOptions}</select>
             </label>
         </div>
+        <div class="tag-rows">
+            <table class="table table-sm table-bordered table-tags mb-1">
+                <tbody></tbody>
+            </table>
+            <div class="flex justify-between mb-2">
+                <button type="button" class="btn btn-link btn-sm p-0 new-stop-toggle">Show all tags</button>
+                <button type="button" class="btn btn-link btn-sm p-0 ml-auto new-stop-add">+ Add tag</button>
+            </div>
+        </div>
+        <div class="new-stop-nearby duplicate-note" hidden></div>
         <label class="new-stop-check">
             <input type="checkbox" name="stop_position">
             <span></span>
         </label>
-        <div class="new-stop-nearby" hidden></div>
+        <div class="new-stop-nearby nearby-note" hidden></div>
         <details class="new-stop-tags">
-            <summary>All tags</summary>
+            <summary>Tags on upload</summary>
             <div class="new-stop-tags-body"></div>
         </details>
         <div class="flex gap-2">
@@ -129,18 +140,30 @@ export function buildNewStopForm({
     }
 
     if (nearby) {
-        const notice = form.querySelector(".new-stop-nearby")
+        const notice = form.querySelector(".nearby-note")
         const who = nearby.name ? `“${nearby.name}”` : "Another stop"
         notice.textContent = `${who} is ${Math.round(nearby.distance)} m away. Make sure this is not the same stop.`
         notice.hidden = false
     }
 
-    // what the stop carries as the form stands: the tags it came with, minus the ones
-    // the form owns, plus whatever those fields now say
+    // every tag the fields above do not own
+    let rowTags = {}
+    const tableBody = form.querySelector("tbody")
+
+    const editor = createTagEditor({
+        tableBody,
+        toggleButton: form.querySelector(".new-stop-toggle"),
+        addButton: form.querySelector(".new-stop-add"),
+        onChange: (tags) => {
+            rowTags = tags ?? {}
+        },
+    })
+
+    editor.load(Object.fromEntries(Object.entries(initialTags).filter(([key]) => !FORM_KEYS.includes(key))))
+
+    // what the stop carries as the form stands: the rows, plus whatever the fields say
     function collectTags() {
-        const collected = Object.fromEntries(
-            Object.entries(initialTags).filter(([key]) => !FORM_KEYS.includes(key)),
-        )
+        const collected = Object.fromEntries(Object.entries(rowTags).filter(([key]) => !FORM_KEYS.includes(key)))
         for (const key of FORM_KEYS) {
             const value = form.elements[key].value.trim()
             if (value) collected[key] = value
@@ -185,9 +208,30 @@ export function buildNewStopForm({
     refresh()
     form.addEventListener("input", refresh)
     form.addEventListener("change", refresh)
+    // a row's ✕ changes the tags with a click rather than an input event
+    form.querySelector(".tag-rows").addEventListener("click", () => queueMicrotask(refresh))
+
+    // A key given twice, in two rows or in a row and a field, would silently lose one.
+    function findClash() {
+        const duplicate = tableBody.querySelector(".tag-duplicate input")
+        if (duplicate) return { input: duplicate, message: "A key is used twice. Remove or rename one of them." }
+
+        const input = [...tableBody.querySelectorAll(".key input")].find((el) => FORM_KEYS.includes(el.value.trim()))
+        return input && { input, message: `${input.value.trim()} has its own field above. Set it there and remove this row.` }
+    }
 
     form.onsubmit = (e) => {
         e.preventDefault()
+
+        const clash = findClash()
+        const clashNote = form.querySelector(".duplicate-note")
+        clashNote.hidden = !clash
+        if (clash) {
+            clashNote.textContent = clash.message
+            clash.input.focus()
+            return
+        }
+
         onSave(collectTags(), stopPositionCheck.checked)
     }
 

@@ -1470,7 +1470,7 @@ function showDraft() {
 
     const draftCode = naptanStop?.atcoCode ?? stop?.tags?.["naptan:AtcoCode"] ?? null
 
-    // the form's own "All tags" lists what the stop will carry on upload
+    // the form's own "Tags on upload" lists what the stop will carry on upload
     const parts = [{ id: "new-stop", title: "Details", content: partContent(form) }]
 
     // a stop placed already can be driven from, as one in OSM can
