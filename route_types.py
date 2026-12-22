@@ -1,9 +1,12 @@
 """What kind of route a relation is, as this application reads it."""
 
 
+def is_ptv2(tags: dict[str, str]) -> bool:
+    """Whether a route says it is a PTv2 one; one that does not is converted when it is edited."""
+    return tags.get('public_transport:version') == '2'
+
+
 def get_route_type(tags: dict[str, str]) -> str | None:
-    if tags.get('public_transport:version') != '2':
-        return None
     type = tags.get('type')
     if type not in {'route', 'disused:route', 'was:route'}:
         return None

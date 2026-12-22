@@ -15,7 +15,7 @@ class FakeOsm:
         self._relations = {r['id']: r for r in relations}
         self.queried_relation = False
 
-    async def get_relation(self, relation_id, json: bool = True):  # noqa: ARG002
+    async def get_relation(self, relation_id, json: bool = True, fresh: bool = False):  # noqa: ARG002
         return self._relations[int(relation_id)]
 
     async def get_relations(self, relation_ids, json: bool = True):  # noqa: ARG002
@@ -73,8 +73,7 @@ def test_listing_a_master_downloads_nothing(monkeypatch):
 def test_a_variant_this_application_cannot_open_is_marked(monkeypatch):
     relations = [
         _relation(100, MASTER_TAGS, [('relation', 1)]),
-        # no public_transport:version, so it is not one this application reads
-        _relation(1, {'type': 'route', 'route': 'bus', 'name': 'Bus 9 (old)'}),
+        _relation(1, {'type': 'route', 'route': 'ferry', 'name': 'Ferry 9'}),
     ]
 
     [route] = _query(relations, 100, monkeypatch).json()['routes']
@@ -82,7 +81,7 @@ def test_a_variant_this_application_cannot_open_is_marked(monkeypatch):
     assert route['editable'] is False
     # OSM said what it is; it is simply not one this application opens
     assert route['described'] is True
-    assert route['name'] == 'Bus 9 (old)'
+    assert route['name'] == 'Ferry 9'
 
 
 def test_a_member_osm_did_not_describe_is_not_marked_as_one_it_cannot_open(monkeypatch):
@@ -133,4 +132,4 @@ def test_a_relation_that_is_neither_a_route_nor_a_master_is_still_refused(monkey
     r = _query(relations, 100, monkeypatch)
 
     assert r.status_code == 400
-    assert 'PTv2' in r.json()['detail']
+    assert 'must be a bus' in r.json()['detail']

@@ -2,6 +2,17 @@
 
 <div id="menu">
 
+    <div class="p-3" hidden id="return-offer">
+        <div class="alert alert-warning text-sm mb-0 py-2 px-2">
+            <div class="mb-2">
+                <b>Return route still to create</b><br>
+                <span class="return-offer-name"></span> now runs one way only.
+            </div>
+            <button type="button" class="btn btn-sm btn-primary btn-return-create">Create the return route</button>
+            <button type="button" class="btn btn-sm btn-light btn-return-dismiss">Not needed</button>
+        </div>
+    </div>
+
     <div class="view" id="view-load">
         <h5 class="title">
             Enter a <b>bus/tram/trolleybus route</b> relation ID
@@ -87,6 +98,13 @@
             <a class="naptan-viewer-route ml-auto text-sm" target="_blank" hidden
                 title="See this route against NaPTAN and the timetables">NaPTAN Viewer ↗</a>
             <button class="btn btn-link btn-reload p-0">↻ Reload</button>
+        </div>
+
+        <div class="body pt-0" hidden id="conversion-steps">
+            <div class="alert alert-warning text-sm mb-0 py-2 px-2">
+                <div class="conversion-text"></div>
+                <label class="block mt-2"><input type="checkbox"> Already runs one way only</label>
+            </div>
         </div>
 
         <details class="section" id="section-route" open>

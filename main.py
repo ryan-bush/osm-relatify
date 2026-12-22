@@ -5,7 +5,7 @@ from concurrent.futures import ProcessPoolExecutor
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field, replace
 from itertools import chain
-from typing import Annotated
+from typing import Annotated, Literal
 from urllib.parse import urlencode
 
 import orjson
@@ -65,13 +65,14 @@ from openstreetmap import OpenStreetMap
 from overpass import Overpass
 from overpass_choice_middleware import OverpassChoiceMiddleware
 from placeholder_ids import RelationPlaceholders
+from ptv2_conversion import make_conversion, outbound_relation, return_relation
 from relation_builder import (
     build_osm_change,
     build_route_master_only_change,
     get_relation_members,
     sort_and_upgrade_members,
 )
-from route_types import get_route_type, get_route_value
+from route_types import get_route_type, get_route_value, is_ptv2
 from route_masters import (
     MAX_DESCRIBED_ROUTES,
     RouteMasterChange,
@@ -254,6 +255,12 @@ def area_download_targets(
     return tuple(sorted(new_cells, key=lambda c: (c.x, c.y)))
 
 
+class PostRelationMember(BaseModel):
+    type: Literal['node', 'way', 'relation']
+    ref: int
+    role: str = ''
+
+
 class PostQueryModel(BaseModel):
     # absent when creating a relation that does not exist yet
     relationId: int | None = None
@@ -264,6 +271,9 @@ class PostQueryModel(BaseModel):
     routeType: str | None = None
     # creation only: an existing route whose ways, stops and tags the new one starts from
     duplicateFrom: int | None = None
+    # with duplicateFrom, a route just converted to PTv2: the members it had before that, to
+    # start its return from instead of a copy
+    returnMembers: list[PostRelationMember] | None = None
     # the map viewport, as (minlat, minlon, maxlat, maxlon): the first download of a
     # relation being created, or a view asked for with the "download this view" button
     bounds: tuple[float, float, float, float] | None = None
@@ -271,8 +281,7 @@ class PostQueryModel(BaseModel):
     area: tuple[dict, ...] | None = None
 
 
-# the tags that make a relation a PTv2 route, and that the app itself requires to
-# load one back; see get_route_type()
+# the tags that make a relation a PTv2 route
 def make_new_relation_tags(route_type: str) -> dict[str, str]:
     return {'type': 'route', 'route': route_type, 'public_transport:version': '2'}
 
@@ -312,6 +321,9 @@ async def post_query(model: PostQueryModel, _=Depends(require_user_details)):
     # A duplicate is downloaded as the route it copies, and from then on is a relation
     # being created like any other: the client sets the members of every later download.
     source_id = model.relationId if model.relationId is not None else model.duplicateFrom
+    conversion = None
+    return_way_ids: tuple[int, ...] = ()
+    is_return = model.relationId is None and source_id is not None and model.returnMembers is not None
 
     with print_run_time('Querying relation data'):
         if source_id is None:
@@ -331,7 +343,7 @@ async def post_query(model: PostQueryModel, _=Depends(require_user_details)):
                 download_targets = view_download_targets(model.bounds)
         else:
             try:
-                relation = await _OSM.get_relation(source_id)
+                relation = await _OSM.get_relation(source_id, fresh=is_return)
             except HTTPStatusError as e:
                 if e.response.status_code == status.HTTP_404_NOT_FOUND:
                     raise HTTPException(status.HTTP_404_NOT_FOUND, 'Relation not found') from e
@@ -349,7 +361,21 @@ async def post_query(model: PostQueryModel, _=Depends(require_user_details)):
 
             route_type = get_route_type(relation_tags)
             if route_type is None:
-                raise HTTPException(status.HTTP_400_BAD_REQUEST, 'Relation must be a PTv2 bus/tram/trolleybus route')
+                raise HTTPException(status.HTTP_400_BAD_REQUEST, 'Relation must be a bus/tram/trolleybus route')
+
+            if model.relationId is not None:
+                conversion = make_conversion(relation)
+                if conversion is not None:
+                    relation = outbound_relation(relation)
+            elif not is_ptv2(relation_tags):
+                raise HTTPException(
+                    status.HTTP_400_BAD_REQUEST,
+                    'This route is not PTv2 yet. Load it instead of duplicating it, to convert it first.',
+                )
+            elif is_return:
+                relation = return_relation(relation, [m.model_dump() for m in model.returnMembers])
+                relation_tags = relation['tags']
+                return_way_ids = tuple(relation_member_way_ids(relation))
 
         download = await _OVERPASS.query_relation(
             relation_id=source_id,
@@ -359,6 +385,8 @@ async def post_query(model: PostQueryModel, _=Depends(require_user_details)):
             ref=relation_tags.get('ref', ''),
             route_value=get_route_value(relation_tags),
             member_way_ids=tuple(relation_member_way_ids(relation)),
+            way_ids=return_way_ids,
+            data_since=relation.get('timestamp', '') if is_return else '',
         )
         bounds = download.bounds
         download_hist = download.download_hist
@@ -385,9 +413,10 @@ async def post_query(model: PostQueryModel, _=Depends(require_user_details)):
 
     with print_run_time('Finding route masters'):
         # the candidates came down with the area, so only membership is left to ask
-        route_masters, route_master_candidates = await _route_master_view(
-            model.relationId, download.route_master_candidates
-        )
+        candidates = download.route_master_candidates
+        if is_return:
+            candidates = await _with_masters_of(source_id, candidates)
+        route_masters, route_master_candidates = await _route_master_view(model.relationId, candidates)
 
     # A further download of the same route is the same country, and the client keeps what
     # the first answer said, so a merge says nothing rather than repeating it.
@@ -397,8 +426,10 @@ async def post_query(model: PostQueryModel, _=Depends(require_user_details)):
         # NaPTAN only covers Great Britain, where traffic keeps left
         driving_side = download.driving_side or ('left' if naptan_stops or naptan_matched else None)
 
+    fetch_merge = len(download_hist.history) > 1 or model.reload
+
     return FetchRelation(
-        fetchMerge=len(download_hist.history) > 1 or model.reload,
+        fetchMerge=fetch_merge,
         nameOrRef=relation_tags.get('name', relation_tags.get('ref', '')).strip(),
         bounds=bounds,
         downloadHistory=download_hist,
@@ -415,7 +446,29 @@ async def post_query(model: PostQueryModel, _=Depends(require_user_details)):
         routeMasters=route_masters,
         routeMasterCandidates=route_master_candidates,
         drivingSide=driving_side,
+        # the client applied it to the first answer, and has it still
+        conversion=conversion if not fetch_merge else None,
     )
+
+
+async def _with_masters_of(
+    relation_id: int,
+    candidates: list[RouteMaster] | None,
+) -> list[RouteMaster] | None:
+    """
+    The candidates, and the masters the outbound route is in.
+
+    Its return belongs in the same one, which may have been created by the upload just
+    before this, too recently for Overpass to have offered it.
+    """
+    try:
+        masters = parse_route_masters(await _OSM.get_parent_relations('relation', relation_id))
+    except Exception as e:
+        print(f'🚧 Warning: Could not look up route masters: {e!r}')
+        return candidates
+
+    known = {master.id for master in masters}
+    return [*masters, *(master for master in candidates or () if master.id not in known)]
 
 
 async def _build_route_master_view(relation: dict):

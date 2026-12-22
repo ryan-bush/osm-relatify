@@ -1,4 +1,5 @@
 from collections.abc import Iterable, Sequence
+from copy import deepcopy
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Literal
 
@@ -123,7 +124,10 @@ class OpenStreetMap:
         caps = xmltodict.parse(r.text)
         return int(caps['osm']['api']['changesets']['@maximum_elements'])
 
-    async def get_relation(self, relation_id: str | int, *, json: bool = True) -> dict:
+    async def get_relation(self, relation_id: str | int, *, json: bool = True, fresh: bool = False) -> dict:
+        """`fresh` skips the cache, for a relation that may have been uploaded a moment ago."""
+        if fresh:
+            return (await self._fetch_elements('relations', (relation_id,), json))[0]
         return (await self._get_elements('relations', (relation_id,), json=json))[0]
 
     async def get_way(self, way_id: str | int, *, json: bool = True) -> dict:
@@ -141,8 +145,26 @@ class OpenStreetMap:
     async def get_nodes(self, node_ids: Iterable[str | int], *, json: bool = True) -> list[dict]:
         return await self._get_elements('nodes', node_ids, json=json)
 
-    @cached(TTLCache(maxsize=1024, ttl=60))
     async def _get_elements(
+        self,
+        elements_type: Literal['nodes', 'ways', 'relations'],
+        element_ids: Iterable[str | int],
+        json: bool,
+    ) -> list[dict]:
+        # copied: a change is built by editing these in place, and the next one built from
+        # the cache would take those edits for what OSM has
+        return deepcopy(await self._get_cached_elements(elements_type, element_ids, json))
+
+    @cached(TTLCache(maxsize=1024, ttl=60))
+    async def _get_cached_elements(
+        self,
+        elements_type: Literal['nodes', 'ways', 'relations'],
+        element_ids: Iterable[str | int],
+        json: bool,
+    ) -> list[dict]:
+        return await self._fetch_elements(elements_type, element_ids, json)
+
+    async def _fetch_elements(
         self,
         elements_type: Literal['nodes', 'ways', 'relations'],
         element_ids: Iterable[str | int],

@@ -135,6 +135,7 @@ There are several additions from the Planned section, plus others that help with
 - Custom changeset comments
 - U-turns without a turning circle
 - Creating new bus relations
+- Converting routes mapped before PTv2 into one relation per direction
 - Improved overpass resilience
 - NaPTAN support in UK
 - Stop Locations & Areas
@@ -169,6 +170,7 @@ this fork makes, listed above, are documented there too.
 - ✅ Tag editing
 - ✅ Custom changeset comment
 - ✅ Creating new relations
+- ✅ Converting older (non-PTv2) routes, one direction at a time
 - ✅ U-turns without `highway=turning_circle`
 - ✅ Loops driven the right way round for left- and right-hand traffic, with per-road direction overrides
 - ✅ Creating new bus stops (platforms)
@@ -190,7 +192,7 @@ this fork makes, listed above, are documented there too.
 ### Unsupported
 
 - ❌ Exceptionally poor tagging
-- ❌ `public_transport:version=1`
+- ❌ Editing `public_transport:version=1` routes without converting them
 
 ## Notes
 

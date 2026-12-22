@@ -1057,6 +1057,15 @@ export function setStopServed(key, member) {
     return true
 }
 
+// Takes stops out of the route all at once, by the ids a route warning names them with.
+export function removeStopsList(ids) {
+    const removed = new Set(ids)
+    const collections = busStopData.filter((entry) => removed.has((entry.platform ?? entry.stop).id))
+
+    // by the collection, as taking one out can replace the list
+    for (const collection of collections) setMemberState(busStopData.indexOf(collection), false)
+}
+
 // The roads of the route changed. The sidebar is not drawn again for that, as it would
 // lose a form being filled in, unless the stop it shows has come within reach of the
 // route, or gone out of it, and Find route is to be offered or taken away.
