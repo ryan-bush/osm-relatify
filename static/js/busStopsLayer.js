@@ -75,6 +75,7 @@ import {
     setStopPosition,
     setStopPositionDirection,
 } from "./stopPositions.js"
+import { getSetting } from "./settings.js"
 import { effectiveName, placeKey } from "./stopNames.js"
 import { relationTags } from "./relationTagEditor.js"
 import {
@@ -881,6 +882,8 @@ function queueNewStopAreas() {
         // one the mapper queued for the rest of the place takes the new stop in
         if (growStopArea(members, existing)) continue
 
+        if (!getSetting("newStopArea")) continue
+
         addStopArea(members, name, existing, { automatic: true, forNewStop: true })
     }
 }
@@ -1445,7 +1448,7 @@ function showDraft() {
         stopPosition: {
             available: Boolean(placement),
             // asked of the store for a stop placed already: it does not carry its own
-            checked: stop ? hasStopPosition(stop) : true,
+            checked: stop ? hasStopPosition(stop) : getSetting("newStopPosition"),
             direction: placement && travelDirectionOn(placement.segmentId),
         },
         onSave: (tags, wantStopPosition) => {

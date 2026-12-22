@@ -2,6 +2,8 @@
 // return, the school-day one. PTv2 asks that every route belong to exactly one of them.
 // This is what is known about the masters of the loaded route; routeMastersView.js shows it.
 
+import { getSetting } from "./settings.js"
+
 // route masters the loaded route is already a member of
 let currentMasters = []
 // masters that other routes with the same ref belong to, which this one could join
@@ -33,8 +35,9 @@ export function refreshRouteMasters(data) {
     pending = null
 
     // PTv2 asks that every route be in a master, so the one this is plainly a variant of
-    // is queued without being asked for. It says so, and can be undone.
-    if (mastersKnown && currentMasters.length === 0) {
+    // is queued without being asked for, unless that is turned off. It says so, and can be
+    // undone.
+    if (mastersKnown && currentMasters.length === 0 && getSetting("joinRouteMaster")) {
         const found = unambiguousCandidate(candidateMasters, data?.tags ?? {})
         if (found) linkRouteMaster(found, { automatic: true })
     }

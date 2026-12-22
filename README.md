@@ -140,6 +140,7 @@ There are several additions from the Planned section, plus others that help with
 - NaPTAN support in UK
 - Stop Locations & Areas
 - Route masters
+- Settings in the navbar for what is done automatically: stop positions, stop areas and route masters
 - The running version in the navbar, which says when a newer one has been released
 
 For detailed guides on new features, see the wiki.
