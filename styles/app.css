@@ -382,7 +382,7 @@
   }
 
   /* the keys take the width of the longest, so none is cut off; the values get the rest */
-  .edit-stop-form .table-tags .key {
+  .new-stop-form .table-tags .key {
     width: 1%;
     white-space: nowrap;
   }
