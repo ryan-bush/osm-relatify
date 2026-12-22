@@ -1,4 +1,5 @@
 {% import '_licenses_modal.jinja2' as licenses_modal with context %}
+{% import '_settings_modal.jinja2' as settings_modal with context %}
 {% macro render() %}
 <nav class="navbar flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-slate-200 bg-white px-3 py-1.5">
 
@@ -78,6 +79,8 @@
             </a>
         </span>
 
+        <button class="btn btn-sm btn-light" data-dialog-open="#settings-modal">⚙ Settings</button>
+
         <form class="inline" method="POST" action="/logout">
             <input class="btn btn-sm btn-light" type="submit" value="Logout">
         </form>
@@ -85,4 +88,5 @@
 
 </nav>
 {{ licenses_modal.render() }}
+{{ settings_modal.render() }}
 {% endmacro %}

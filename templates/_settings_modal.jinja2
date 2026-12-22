@@ -1,0 +1,33 @@
+{% macro setting(key, label, hint) %}
+<label class="mb-3 flex items-start gap-2">
+    <input type="checkbox" class="mt-1" data-setting="{{ key }}">
+    <span>
+        <span class="font-medium">{{ label }}</span>
+        <span class="block text-sm text-slate-600">{{ hint }}</span>
+    </span>
+</label>
+{% endmacro %}
+
+{% macro render() %}
+<dialog class="modal" id="settings-modal" aria-labelledby="settings-modal-title">
+    <div class="modal-header">
+        <h5 class="modal-title" id="settings-modal-title">Settings</h5>
+        <form method="dialog">
+            <button class="btn-close" aria-label="Close">&times;</button>
+        </form>
+    </div>
+
+    <div class="modal-body">
+        {{ setting('newStopPosition', 'Add a stop position to new stops',
+            'Ticks "Also mark where the bus halts" when you place a stop. You can still change it for each stop.') }}
+        {{ setting('newStopArea', 'Put new stops in a stop area',
+            'Groups a stop you place with its stop position and the stops of the same name nearby.') }}
+        {{ setting('joinRouteMaster', 'Add routes to a matching route master',
+            'When a route is in none, picks the one with the same ref and network. You can still pick one yourself.') }}
+
+        <p class="mb-0 text-sm text-slate-600">
+            Saved in this browser, and used from the next stop you place or route you load.
+        </p>
+    </div>
+</dialog>
+{% endmacro %}

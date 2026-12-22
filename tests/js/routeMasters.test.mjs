@@ -29,6 +29,7 @@ import {
     undetachRouteMaster,
     wouldBeLeftEmpty,
 } from "../../static/js/routeMasters.js"
+import { setSetting } from "../../static/js/settings.js"
 
 const master = (over = {}) => ({
     id: 100,
@@ -719,4 +720,21 @@ test("a master whose one member is something else is not this route's to empty",
 
 test("a route being created is in nothing, so it empties nothing", () => {
     assert.equal(wouldBeLeftEmpty(master({ members: ["relation/1"] }), null), false)
+})
+
+test("the matching master is only offered when joining it is turned off", () => {
+    const master = { id: 5, tags: { type: "route_master", ref: "9" }, members: [], routes: [] }
+    const data = { routeMasters: [], routeMasterCandidates: [master], tags: { ref: "9" } }
+
+    setSetting("joinRouteMaster", false)
+    try {
+        setRouteMasters(data)
+        assert.equal(pendingRouteMaster(), null)
+        assert.deepEqual(routeMasterCandidates(), [master])
+    } finally {
+        setSetting("joinRouteMaster", true)
+    }
+
+    setRouteMasters(data)
+    assert.equal(pendingRouteMaster().id, 5)
 })
