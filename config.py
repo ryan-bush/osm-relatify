@@ -56,14 +56,17 @@ UPDATE_CHECK_TTL = int(os.getenv('UPDATE_CHECK_TTL', str(6 * 3600)))
 UPDATE_CHECK_RETRY_TTL = int(os.getenv('UPDATE_CHECK_RETRY_TTL', '600'))
 def make_created_by(version: str, revision: str) -> str:
     """
-    What a changeset says wrote it: "Relatify 1.1.0 #ff422gu".
+    What a changeset says wrote it: "osm-relatify 1.1.0 #ff422gu".
+
+    The name is the one the original project writes, because sites that count edits by
+    editor recognise it; "Relatify" on its own appears to be counted as unknown.
 
     The release is the thing a reader can go and look up; the revision beside it says
     exactly which build wrote the changeset. Either half is left out rather than guessed
     at when it cannot be read, so the tag never names a release or a build that does not
     exist.
     """
-    return ' '.join(filter(None, ('Relatify', version, f'#{revision}' if revision else '')))
+    return ' '.join(filter(None, ('osm-relatify', version, f'#{revision}' if revision else '')))
 
 
 def make_user_agent(version: str, revision: str, website: str) -> str:

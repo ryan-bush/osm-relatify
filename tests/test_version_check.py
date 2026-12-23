@@ -39,14 +39,14 @@ def test_the_running_version_is_a_release_number():
 # a changeset names the release it came from, which is a thing a reader can look up,
 # and the build that wrote it
 def test_changesets_are_stamped_with_the_release_and_the_build():
-    assert make_created_by('1.1.0', 'ff422gu') == 'Relatify 1.1.0 #ff422gu'
+    assert make_created_by('1.1.0', 'ff422gu') == 'osm-relatify 1.1.0 #ff422gu'
 
 
 # neither half is invented when it cannot be read
 def test_a_changeset_stamp_leaves_out_what_it_does_not_know():
-    assert make_created_by('1.1.0', '') == 'Relatify 1.1.0'
-    assert make_created_by('', 'ff422gu') == 'Relatify #ff422gu'
-    assert make_created_by('', '') == 'Relatify'
+    assert make_created_by('1.1.0', '') == 'osm-relatify 1.1.0'
+    assert make_created_by('', 'ff422gu') == 'osm-relatify #ff422gu'
+    assert make_created_by('', '') == 'osm-relatify'
 
 
 # a server log and a changeset name the same release and the same build
@@ -69,7 +69,7 @@ def test_the_running_user_agent_points_somewhere():
 
 
 def test_the_running_stamp_names_the_running_version():
-    assert CREATED_BY.startswith(f'Relatify {APP_VERSION}' if APP_VERSION else 'Relatify')
+    assert CREATED_BY.startswith(f'osm-relatify {APP_VERSION}' if APP_VERSION else 'osm-relatify')
 
 
 def test_version_endpoint_reports_an_available_update(monkeypatch):
