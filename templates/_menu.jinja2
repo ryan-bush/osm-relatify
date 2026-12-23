@@ -110,14 +110,20 @@
         <details class="section" id="section-route" open>
             <summary>Route details</summary>
             <div class="body">
-                <table class="table table-sm table-bordered table-tags mb-2">
-                    <tbody id="edit-tags"></tbody>
-                </table>
+                <div class="mb-1.5 flex justify-end" id="edit-tags-mode"></div>
 
-                <div class="flex justify-between mb-2">
-                    <button type="button" class="btn btn-link btn-sm p-0" id="edit-tags-toggle">Show all tags</button>
-                    <button type="button" class="btn btn-link btn-sm p-0" id="edit-tags-add">+ Add tag</button>
+                <div id="edit-tags-rows">
+                    <table class="table table-sm table-bordered table-tags mb-2">
+                        <tbody id="edit-tags"></tbody>
+                    </table>
+
+                    <div class="flex justify-between mb-2">
+                        <button type="button" class="btn btn-link btn-sm p-0" id="edit-tags-toggle">Show all tags</button>
+                        <button type="button" class="btn btn-link btn-sm p-0" id="edit-tags-add">+ Add tag</button>
+                    </div>
                 </div>
+
+                <div hidden id="edit-tags-text"></div>
 
                 <div class="flex items-center gap-2 mb-2">
                     <label for="edit-driving-side" class="text-sm whitespace-nowrap"

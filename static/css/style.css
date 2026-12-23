@@ -1229,7 +1229,7 @@
     width: 1%;
     white-space: nowrap;
   }
-  .edit-stop-form .tag-textarea {
+  .tag-textarea {
     min-height: calc(var(--spacing) * 32);
     font-family: var(--font-mono);
     font-size: var(--text-xs);

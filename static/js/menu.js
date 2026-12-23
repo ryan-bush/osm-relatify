@@ -63,8 +63,10 @@ import {
 } from "./ptv2Conversion.js"
 import {
     processRelationTags,
+    focusRelationTagText,
     relationTags,
     relationTagsOriginal,
+    relationTagTextBroken,
     setRecalcHandler,
     setRelationTag,
     setTagsChangedHandler,
@@ -620,6 +622,13 @@ const routeTagChecks = () => {
     const missing = (key) => (relationTags[key] ?? "").trim() === ""
     const checks = []
 
+    if (relationTagTextBroken())
+        checks.push({
+            required: true,
+            focus: () => focusRouteTag(null),
+            message: "The route's tags have a line that is not a tag. Fix it under Route details before uploading.",
+        })
+
     const required = REQUIRED_ROUTE_TAGS.filter(missing)
     if (required.length)
         checks.push({
@@ -672,6 +681,7 @@ const focusRouteMaster = () => {
 // Opens Route details and puts the caret in the tag's field.
 const focusRouteTag = (key) => {
     document.getElementById("section-route").open = true
+    if (focusRelationTagText()) return
 
     for (const tr of document.querySelectorAll("#edit-tags tr")) {
         if (tr.querySelector(".key")?.textContent !== key) continue

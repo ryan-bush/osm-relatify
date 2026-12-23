@@ -387,7 +387,7 @@
     white-space: nowrap;
   }
 
-  .edit-stop-form .tag-textarea {
+  .tag-textarea {
     @apply min-h-32 font-mono text-xs leading-relaxed;
     field-sizing: content;
     max-height: 60vh;

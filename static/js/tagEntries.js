@@ -72,3 +72,17 @@ export function parseTagText(text) {
 
     return { tags, errors }
 }
+
+// Puts back the required tags that `tags` lacks. One given another value keeps it, unless
+// `forced`, for tags that cannot be changed here. `restored` is what was put back.
+export function restoreRequiredTags(tags, required, forced = false) {
+    const restored = {}
+
+    for (const [key, value] of Object.entries(required)) {
+        const given = (tags[key] ?? "").trim()
+        if (given === value || (given && !forced)) continue
+        restored[key] = value
+    }
+
+    return { tags: { ...tags, ...restored }, restored }
+}
