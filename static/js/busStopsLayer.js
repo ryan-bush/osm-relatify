@@ -947,14 +947,15 @@ function stopAreaForm(collection) {
 }
 
 // The members as the form lists them: a stop being renamed by this changeset is shown by
-// the name it is going to have, which is the one the area takes.
+// the name it is going to have, which is the one the area takes. A stop position with no
+// name in OSM was lent its platform's by the download, so it goes by the platform's still.
 function shownNames(members, collections) {
     const renamed = new Map()
 
     for (const entry of collections) {
         for (const stop of [entry.platform, entry.stop]) {
             if (!stop) continue
-            const name = nameOf(stop)
+            const name = nameOf(stop) || nameOf(entry.platform)
             if (name && name !== (stop.tags?.name ?? "").trim()) renamed.set(`${stop.type}/${stop.id.split("_")[0]}`, name)
         }
     }
@@ -1352,7 +1353,8 @@ function groupingPart(collection) {
             renderTagSectionsElement([
                 {
                     label: `Stop position · ${collection.stop.type}/${osmId(collection.stop)}`,
-                    tags: collection.stop.tags ?? {},
+                    // with a rename it is following, as it will be uploaded
+                    tags: editedTags(collection.stop),
                 },
             ]),
         )
