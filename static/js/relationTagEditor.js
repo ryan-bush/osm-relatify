@@ -3,6 +3,8 @@
 // routes, so anything else edited alongside can have an editor of its own.
 
 import { createTagEditor } from "./tagEditor.js"
+import { restoreRequiredTags } from "./tagEntries.js"
+import { createTagText } from "./tagText.js"
 
 // tags exactly as loaded from OSM - the baseline the edits are diffed against server-side
 export let relationTagsOriginal = null
@@ -68,6 +70,51 @@ const editor = createTagEditor({
     onRecalcNeeded: () => onRecalcNeeded(),
 })
 
+// The locked tags are the ones a route cannot do without, and are kept as they were loaded.
+const checkRouteTags = (tags) => {
+    const required = {}
+    const allowed = { ...tags }
+    const refused = []
+
+    for (const key of LOCKED_KEYS) {
+        if (relationTagsOriginal?.[key]) required[key] = relationTagsOriginal[key]
+        // the upload refuses one the route did not have
+        else if (key in allowed) {
+            delete allowed[key]
+            refused.push(key)
+        }
+    }
+
+    return { ...restoreRequiredTags(allowed, required, true), refused }
+}
+
+const tagText = createTagText({
+    switcher: document.getElementById("edit-tags-mode"),
+    rows: document.getElementById("edit-tags-rows"),
+    text: document.getElementById("edit-tags-text"),
+    mode: { text: false },
+    getTags: () => relationTags ?? {},
+    setTags: (tags) => editor.setTags(tags),
+    check: checkRouteTags,
+    getClash: () =>
+        document.querySelector("#edit-tags .tag-duplicate") && "A key is used twice. Remove or rename one of them.",
+    onChange: () => {
+        if (relationTags !== null) onTagsChanged(relationTags)
+    },
+})
+// there is no Save here to do it on
+tagText.textarea.addEventListener("change", () => tagText.commit())
+
+// whether the text box holds something that is not tags, and so has not been taken in
+export const relationTagTextBroken = () => tagText.broken
+
+// puts the caret in the text box, if that is what is shown
+export const focusRelationTagText = () => {
+    if (document.getElementById("edit-tags-text").hidden) return false
+    tagText.focus()
+    return true
+}
+
 export const processRelationTags = (data) => {
     // A merge download is more map data for the relation already open, not a fresh answer
     // about the relation itself. What is in the table is the mapper's — typed or loaded —
@@ -80,13 +127,19 @@ export const processRelationTags = (data) => {
 
     editor.load(data.tags)
     relationTagsOriginal = editor.tagsOriginal
+    tagText.refresh()
 }
 
 // Sets one of the route's tags from outside the table — the ref, when the mapper has
 // corrected it on the route master being created for it instead.
-export const setRelationTag = (key, value) => editor.setTag(key, value)
+export const setRelationTag = (key, value) => {
+    const changed = editor.setTag(key, value)
+    if (changed) tagText.refresh()
+    return changed
+}
 
 export const unloadRelationTags = () => {
     editor.unload()
     relationTagsOriginal = null
+    tagText.refresh()
 }

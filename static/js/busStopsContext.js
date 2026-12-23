@@ -1,9 +1,10 @@
 import { createTagEditor } from "./tagEditor.js"
-import { parseTagText, tagsToText } from "./tagEntries.js"
+import { restoreRequiredTags } from "./tagEntries.js"
+import { createTagText } from "./tagText.js"
 
 // Whether stop tags are shown as a block of text rather than rows. Rows to begin with;
 // after that, whichever the mapper last picked, as the next stop is likely edited the same way.
-let tagTextMode = false
+const tagMode = { text: false }
 
 // The forms of the sidebar's "Bus stop" section. Each builds its part and hands back the
 // element; busStopsLayer.js decides what to show and draws it again after every change.
@@ -12,11 +13,13 @@ const FORM_KEYS = ["name", "local_ref", "shelter", "bench"]
 
 // mirrors make_new_stop_tags() and make_stop_position_tags() in bus_stop_creation.py:
 // these are added on upload, so a preview without them would not be the whole story
-function platformUploadTags(tags, routeType) {
-    const result = { ...tags, highway: "bus_stop", public_transport: "platform" }
+function requiredPlatformTags(routeType) {
+    const result = { highway: "bus_stop", public_transport: "platform" }
     if (routeType) result[routeType] = "yes"
     return result
 }
+
+const platformUploadTags = (tags, routeType) => ({ ...tags, ...requiredPlatformTags(routeType) })
 
 function stopPositionUploadTags(tags, routeType, direction) {
     const result = { public_transport: "stop_position" }
@@ -73,29 +76,33 @@ export function buildNewStopForm({
     form.className = "new-stop-form"
     form.innerHTML = `
         <div class="new-stop-naptan" hidden></div>
-        <label>Name
-            <input class="form-control form-control-sm" name="name" maxlength="255" required pattern=".*\\S.*">
-        </label>
-        <label>Local ref <span class="text-slate-500">(stop letter or stand)</span>
-            <input class="form-control form-control-sm" name="local_ref" maxlength="255">
-        </label>
-        <div class="flex gap-2">
-            <label class="flex-auto">Shelter
-                <select class="form-select form-select-sm" name="shelter">${yesNoOptions}</select>
+        <div class="mb-1.5 flex justify-end tag-mode"></div>
+        <div class="tag-fields">
+            <label>Name
+                <input class="form-control form-control-sm" name="name" maxlength="255" required pattern=".*\\S.*">
             </label>
-            <label class="flex-auto">Bench
-                <select class="form-select form-select-sm" name="bench">${yesNoOptions}</select>
+            <label>Local ref <span class="text-slate-500">(stop letter or stand)</span>
+                <input class="form-control form-control-sm" name="local_ref" maxlength="255">
             </label>
-        </div>
-        <div class="tag-rows">
-            <table class="table table-sm table-bordered table-tags mb-1">
-                <tbody></tbody>
-            </table>
-            <div class="flex justify-between mb-2">
-                <button type="button" class="btn btn-link btn-sm p-0 new-stop-toggle">Show all tags</button>
-                <button type="button" class="btn btn-link btn-sm p-0 ml-auto new-stop-add">+ Add tag</button>
+            <div class="flex gap-2">
+                <label class="flex-auto">Shelter
+                    <select class="form-select form-select-sm" name="shelter">${yesNoOptions}</select>
+                </label>
+                <label class="flex-auto">Bench
+                    <select class="form-select form-select-sm" name="bench">${yesNoOptions}</select>
+                </label>
+            </div>
+            <div class="tag-rows">
+                <table class="table table-sm table-bordered table-tags mb-1">
+                    <tbody></tbody>
+                </table>
+                <div class="flex justify-between mb-2">
+                    <button type="button" class="btn btn-link btn-sm p-0 new-stop-toggle">Show all tags</button>
+                    <button type="button" class="btn btn-link btn-sm p-0 ml-auto new-stop-add">+ Add tag</button>
+                </div>
             </div>
         </div>
+        <div class="tag-text" hidden></div>
         <div class="new-stop-nearby duplicate-note" hidden></div>
         <label class="new-stop-check">
             <input type="checkbox" name="stop_position">
@@ -112,7 +119,18 @@ export function buildNewStopForm({
         </div>`
 
     // set through the DOM rather than the template, so typed text is never parsed as HTML
-    for (const key of FORM_KEYS) form.elements[key].value = initialTags[key] ?? ""
+    function setFields(tags) {
+        for (const key of FORM_KEYS) {
+            const field = form.elements[key]
+            const value = tags[key] ?? ""
+            // never silently drop a value the select does not offer
+            if (field.options && ![...field.options].some((option) => option.value === value)) {
+                field.add(new Option(value, value))
+            }
+            field.value = value
+        }
+    }
+    setFields(initialTags)
 
     const stopPositionCheck = form.elements.stop_position
     const stopPositionLabel = stopPositionCheck.nextElementSibling
@@ -159,11 +177,14 @@ export function buildNewStopForm({
         },
     })
 
-    editor.load(Object.fromEntries(Object.entries(initialTags).filter(([key]) => !FORM_KEYS.includes(key))))
+    const withoutFields = (tags) =>
+        Object.fromEntries(Object.entries(tags).filter(([key]) => !FORM_KEYS.includes(key)))
+
+    editor.load(withoutFields(initialTags))
 
     // what the stop carries as the form stands: the rows, plus whatever the fields say
     function collectTags() {
-        const collected = Object.fromEntries(Object.entries(rowTags).filter(([key]) => !FORM_KEYS.includes(key)))
+        const collected = withoutFields(rowTags)
         for (const key of FORM_KEYS) {
             const value = form.elements[key].value.trim()
             if (value) collected[key] = value
@@ -220,10 +241,42 @@ export function buildNewStopForm({
         return input && { input, message: `${input.value.trim()} has its own field above. Set it there and remove this row.` }
     }
 
+    // The text shows the required tags too, which the upload adds and the stop itself does
+    // not carry until then.
+    const required = requiredPlatformTags(routeType)
+    const tagText = createTagText({
+        switcher: form.querySelector(".tag-mode"),
+        rows: form.querySelector(".tag-fields"),
+        text: form.querySelector(".tag-text"),
+        mode: tagMode,
+        getTags: () => platformUploadTags(collectTags(), routeType),
+        setTags: (tags) => {
+            const own = Object.fromEntries(Object.entries(tags).filter(([key]) => !(key in required)))
+            setFields(own)
+            editor.setTags(withoutFields(own))
+        },
+        check: (tags) => restoreRequiredTags(tags, required, true),
+        getClash: () => findClash()?.message,
+        onChange: () => {
+            // the browser cannot point at a name field that is hidden
+            form.noValidate = tagMode.text
+            // what it said may be fixed; saving looks again
+            form.querySelector(".duplicate-note").hidden = true
+            refresh()
+        },
+    })
+    form.noValidate = tagMode.text
+
     form.onsubmit = (e) => {
         e.preventDefault()
 
-        const clash = findClash()
+        if (!tagText.commit()) return tagText.focus()
+
+        const noName = !form.elements.name.value.trim() && {
+            input: tagText.textarea,
+            message: "A new stop needs a name.",
+        }
+        const clash = findClash() || noName
         const clashNote = form.querySelector(".duplicate-note")
         clashNote.hidden = !clash
         if (clash) {
@@ -300,18 +353,14 @@ export function buildTagFillForm({ title, text, tags, added, addLabel = "Add tag
 // come first; the rest are behind "Show all tags". `original` is what the stop says in
 // OSM, which edits are marked against, and `tags` what it will say with the edits queued
 // so far. onSave is given every key either holds, an empty value taking the tag away.
+// `required` are the tags the text box puts back when they are left out.
 // `rename`, when given, is what else says the old name — the stop position on the road
 // and the stop area the place is in — offered to follow the new one.
-export function buildEditStopForm({ original, tags, edited, rename = null, onSave, onRevert }) {
+export function buildEditStopForm({ original, tags, edited, required = {}, rename = null, onSave, onRevert }) {
     const form = document.createElement("form")
     form.className = "new-stop-form edit-stop-form"
     form.innerHTML = `
-        <div class="mb-1.5 flex justify-end">
-            <div class="btn-group" role="group" aria-label="Show tags as">
-                <button type="button" class="btn btn-sm btn-light tag-mode-rows">Rows</button>
-                <button type="button" class="btn btn-sm btn-light tag-mode-text">Text</button>
-            </div>
-        </div>
+        <div class="mb-1.5 flex justify-end tag-mode"></div>
         <div class="tag-rows">
             <table class="table table-sm table-bordered table-tags mb-1">
                 <tbody></tbody>
@@ -321,12 +370,7 @@ export function buildEditStopForm({ original, tags, edited, rename = null, onSav
                 <button type="button" class="btn btn-link btn-sm p-0 edit-stop-add">+ Add tag</button>
             </div>
         </div>
-        <div class="tag-text" hidden>
-            <textarea class="form-control form-control-sm tag-textarea" spellcheck="false"
-                aria-label="Tags, one key=value to a line"></textarea>
-            <div class="mt-1 mb-2 text-xs text-slate-500">One <code>key=value</code> to a line. Leave a tag out to remove it.</div>
-        </div>
-        <div class="new-stop-nearby tag-text-errors" hidden></div>
+        <div class="tag-text" hidden></div>
         <div class="new-stop-nearby duplicate-note" hidden>A key is used twice. Remove or rename one of them.</div>
         <label class="new-stop-check rename-check" hidden>
             <input type="checkbox" name="rename" checked>
@@ -337,10 +381,8 @@ export function buildEditStopForm({ original, tags, edited, rename = null, onSav
             <button type="button" class="btn btn-sm btn-outline-danger new-stop-revert" hidden>Undo edits</button>
         </div>`
 
-    // what the stop will say as the form stands, and what the rows say, which differ
-    // while the text is being edited
+    // what the stop will say as the form stands
     let working = {}
-    let rowTags = {}
     const tableBody = form.querySelector("tbody")
 
     const editor = createTagEditor({
@@ -350,8 +392,7 @@ export function buildEditStopForm({ original, tags, edited, rename = null, onSav
         featuredKeys: FORM_KEYS,
         enumKeys: { shelter: YES_NO, bench: YES_NO },
         onChange: (tags) => {
-            rowTags = tags ?? {}
-            working = rowTags
+            working = tags ?? {}
         },
     })
 
@@ -364,58 +405,17 @@ export function buildEditStopForm({ original, tags, edited, rename = null, onSav
     const revert = form.querySelector(".new-stop-revert")
     revert.hidden = !edited
 
-    // The block of text, and the rows, hold the same tags: switching reads one into the
-    // other, and text that is not tags yet keeps the mapper in the text until it is.
-    const textarea = form.querySelector(".tag-textarea")
-    const textErrors = form.querySelector(".tag-text-errors")
-
-    function readText() {
-        const parsed = parseTagText(textarea.value)
-        textErrors.hidden = !parsed.errors.length
-        textErrors.textContent = parsed.errors.map((error) => `Line ${error.line} ${error.message}.`).join(" ")
-        return parsed
-    }
-
-    function setMode(text) {
-        if (text === tagTextMode && form.isConnected) return
-
-        if (text) {
-            textarea.value = tagsToText(working)
-        } else {
-            const parsed = readText()
-            if (parsed.errors.length) return
-            // a tag left out of the text is one to take out of the rows
-            for (const key of new Set([...Object.keys(rowTags), ...Object.keys(parsed.tags)])) {
-                editor.setTag(key, parsed.tags[key] ?? "")
-            }
-        }
-
-        tagTextMode = text
-        showMode()
-        ;(text ? textarea : tableBody.querySelector("input, select"))?.focus()
-    }
-
-    function showMode() {
-        form.querySelector(".tag-rows").hidden = tagTextMode
-        form.querySelector(".tag-text").hidden = !tagTextMode
-        form.querySelector(".tag-mode-rows").classList.toggle("active", !tagTextMode)
-        form.querySelector(".tag-mode-text").classList.toggle("active", tagTextMode)
-        form.querySelector(".tag-mode-rows").setAttribute("aria-pressed", `${!tagTextMode}`)
-        form.querySelector(".tag-mode-text").setAttribute("aria-pressed", `${tagTextMode}`)
-        if (!tagTextMode) textErrors.hidden = true
-    }
-
-    form.querySelector(".tag-mode-rows").onclick = () => setMode(false)
-    form.querySelector(".tag-mode-text").onclick = () => setMode(true)
-
-    // typing in the text keeps the working copy current, which the rename offer reads
-    textarea.addEventListener("input", () => {
-        const parsed = readText()
-        if (!parsed.errors.length) working = parsed.tags
+    const tagText = createTagText({
+        switcher: form.querySelector(".tag-mode"),
+        rows: form.querySelector(".tag-rows"),
+        text: form.querySelector(".tag-text"),
+        mode: tagMode,
+        getTags: () => working,
+        setTags: (tags) => editor.setTags(tags),
+        // one holding another value, such as highway=platform, is the mapper's to judge
+        check: (tags) => restoreRequiredTags(tags, required),
+        getClash: () => tableBody.querySelector(".tag-duplicate") && form.querySelector(".duplicate-note").textContent,
     })
-
-    if (tagTextMode) textarea.value = tagsToText(working)
-    showMode()
 
     const renameCheck = form.elements.rename
     const renameLabel = renameCheck.nextElementSibling
@@ -439,8 +439,7 @@ export function buildEditStopForm({ original, tags, edited, rename = null, onSav
     const saveButton = form.querySelector(".edit-stop-save")
 
     function refreshSave() {
-        const textBroken = tagTextMode && !textErrors.hidden
-        showSaveNeeded(saveButton, textBroken || !sameTags(working, tags))
+        showSaveNeeded(saveButton, tagText.broken || !sameTags(working, tags))
     }
 
     refreshSave()
@@ -452,17 +451,10 @@ export function buildEditStopForm({ original, tags, edited, rename = null, onSav
     form.onsubmit = (e) => {
         e.preventDefault()
 
-        if (tagTextMode) {
-            const parsed = readText()
-            if (parsed.errors.length) {
-                textarea.focus()
-                return
-            }
-            working = parsed.tags
-        }
+        if (!tagText.commit()) return tagText.focus()
 
         // one of the two rows would be silently lost
-        const duplicate = tagTextMode ? null : tableBody.querySelector(".tag-duplicate")
+        const duplicate = tableBody.querySelector(".tag-duplicate")
         form.querySelector(".duplicate-note").hidden = !duplicate
         if (duplicate) {
             duplicate.querySelector("input")?.focus()

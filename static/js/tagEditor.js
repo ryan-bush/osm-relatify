@@ -266,6 +266,20 @@ export function createTagEditor({
             return true
         },
 
+        // Replaces every tag, as edits made here would: one left out is taken away, and
+        // the baseline stays what the relation was loaded with.
+        setTags(tags) {
+            if (tagsOriginal === null) return
+
+            const before = tagsFromEntries(entries)
+            entries = buildEntries(tags, featuredKeys)
+            syncWorkingCopy()
+            render()
+
+            const after = tagsFromEntries(entries)
+            if ([...recalcKeys].some((key) => before[key] !== after[key])) onRecalcNeeded()
+        },
+
         unload() {
             tagsOriginal = null
             entries = []

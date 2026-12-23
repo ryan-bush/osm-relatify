@@ -33,6 +33,7 @@ import {
     getTagAddition,
     hasUndecided,
     missingPlatformTags,
+    PLATFORM_TAGS,
     naptanComparison,
     naptanLinks,
     removePlatformFill,
@@ -445,6 +446,7 @@ function editStopForm(collection) {
         original: platform.tags ?? {},
         tags: editedTags(platform),
         edited: Boolean(edit),
+        required: platformTagsWanted(platform) ? PLATFORM_TAGS : {},
         rename: {
             follows: (name) => renameFollowers(collection, name).map((f) => f.label),
         },
@@ -1508,7 +1510,10 @@ function showDraft() {
     })
 
     // a stop being added is named first; one already placed is only being looked at
-    if (!stop) form.elements.name.focus({ preventScroll: true })
+    if (!stop) {
+        const field = form.querySelector(".tag-text").hidden ? form.elements.name : form.querySelector(".tag-textarea")
+        field.focus({ preventScroll: true })
+    }
 }
 
 function addNaptanStopsToLayer() {

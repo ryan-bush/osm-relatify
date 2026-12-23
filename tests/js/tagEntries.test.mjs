@@ -173,3 +173,35 @@ test("lines that are not a tag, or repeat a key, are reported with their number"
         [2, 3, 4],
     )
 })
+
+const ROUTE = { type: "route", route: "bus", "public_transport:version": "2" }
+
+test("a route copied from the NaPTAN Viewer needs nothing put back", async () => {
+    const { parseTagText, restoreRequiredTags } = await import("../../static/js/tagEntries.js")
+
+    const { tags, errors } = parseTagText(
+        "type=route\nroute=bus\nref=198\nname=Bus 198: Four Roads → Carmarthen\n" +
+            "via=Mynyddygarreg;Kidwelly\ncolour=#a4e6f7\nopening_hours=Mo-Sa 07:50-17:56\npublic_transport:version=2",
+    )
+
+    assert.deepEqual(errors, [])
+    assert.equal(tags.name, "Bus 198: Four Roads → Carmarthen")
+    assert.deepEqual(restoreRequiredTags(tags, ROUTE, true), { tags, restored: {} })
+})
+
+test("required tags left out, or emptied, are put back", async () => {
+    const { restoreRequiredTags } = await import("../../static/js/tagEntries.js")
+
+    const { tags, restored } = restoreRequiredTags({ ref: "198", route: "", type: "route" }, ROUTE, true)
+
+    assert.deepEqual(tags, { ref: "198", ...ROUTE })
+    assert.deepEqual(restored, { route: "bus", "public_transport:version": "2" })
+})
+
+test("a required tag with another value is only replaced when it is forced", async () => {
+    const { restoreRequiredTags } = await import("../../static/js/tagEntries.js")
+    const required = { highway: "bus_stop", bus: "yes" }
+
+    assert.deepEqual(restoreRequiredTags({ highway: "platform" }, required).tags, { highway: "platform", bus: "yes" })
+    assert.deepEqual(restoreRequiredTags({ highway: "platform" }, required, true).tags, required)
+})
