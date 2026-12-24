@@ -170,6 +170,27 @@ map.on("baselayerchange", (e) => {
 
 map.on("zoomend", onImageryMaybeChanged)
 
+// Brings satellite imagery up around `latLng`: the layer already picked when it has any,
+// else Mapbox, else Esri. False when there is no satellite layer to show.
+export function showImageryAt(latLng) {
+    if (!baseLayers[activeBaseLayerName].options.imagery) {
+        const name = ["Mapbox Satellite", "Esri World Imagery"]
+            .map((imagery) => Object.keys(baseLayers).find((key) => baseLayers[key].options.imagery === imagery))
+            .find(Boolean)
+        if (!name) return false
+
+        // the layers control hears of this, and fires "baselayerchange" as for a click on it
+        map.removeLayer(baseLayers[activeBaseLayerName])
+        baseLayers[name].addTo(map)
+    }
+
+    // not animated, as the zoom would still be the old one when this returns
+    if (map.getZoom() < IMAGERY_MIN_ZOOM || !map.getBounds().contains(latLng))
+        map.setView(latLng, Math.max(map.getZoom(), IMAGERY_MIN_ZOOM + 1), { animate: false })
+
+    return true
+}
+
 // map controls
 L.control.zoom({ position: "topright" }).addTo(map)
 L.control.scale().addTo(map)

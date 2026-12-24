@@ -85,6 +85,7 @@ from route_masters import (
 )
 from route_warnings import check_for_issues
 from stop_areas import StopAreaChange
+from stop_moves import StopMove
 from tag_editing import normalize_tags
 from user_session import fetch_user_details, require_user_access_token, require_user_details
 from utils import HTTP, print_run_time
@@ -743,6 +744,8 @@ class PostDownloadOsmChangeModel(BaseModel):
     stopAreas: list[StopAreaChange] = Field(default_factory=list)
     # NaPTAN tags to add to stops already in OSM
     naptanTagAdditions: list[StopTagAddition] = Field(default_factory=list)
+    # stops already in OSM to put somewhere else
+    stopMoves: list[StopMove] = Field(default_factory=list)
     # the route master to put this route in, created by this changeset or already in OSM
     routeMaster: RouteMasterChange | None = Field(default=None)
     # route masters to take this route out of
@@ -769,6 +772,9 @@ class PostDownloadOsmChangeModel(BaseModel):
         completed = sum(1 for area in self.stopAreas if area.id is not None and area.expectedName is None)
         if completed:
             comment += f'; completed {completed} stop area{"s" if completed != 1 else ""}'
+
+        if moved := len(self.stopMoves):
+            comment += f'; moved {moved} bus stop{"s" if moved != 1 else ""}'
 
         # one stop can carry both, and the two are not the same thing to say
         if edited := sum(1 for addition in self.naptanTagAdditions if addition.byHand):
@@ -931,6 +937,7 @@ async def post_download_osm_change(model: PostDownloadOsmChangeModel, _=Depends(
             new_stops=model.newStops,
             new_stop_positions=model.newStopPositions,
             tag_additions=model.naptanTagAdditions,
+            stop_moves=model.stopMoves,
             stop_areas=model.stopAreas,
             route_master=model.routeMaster,
             route_master_detach=model.routeMasterDetach,
@@ -961,6 +968,7 @@ async def post_upload_osm(model: PostDownloadOsmChangeModel, access_token: str =
             new_stops=model.newStops,
             new_stop_positions=model.newStopPositions,
             tag_additions=model.naptanTagAdditions,
+            stop_moves=model.stopMoves,
             stop_areas=model.stopAreas,
             route_master=model.routeMaster,
             route_master_detach=model.routeMasterDetach,

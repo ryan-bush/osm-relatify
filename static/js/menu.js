@@ -16,6 +16,7 @@ import {
     stopAreasKnown,
     stopAreasPayload,
 } from "./stopAreas.js"
+import { stopMoveCount, stopMovesPayload } from "./stopMoves.js"
 import { stopPositionCount, stopPositionsPayload } from "./stopPositions.js"
 import { tagAdditionsPayload, tagChangeCount, tagChangeCounts } from "./naptanTagAdditions.js"
 import {
@@ -316,6 +317,7 @@ const hasPendingChanges = () =>
     newStopCount() > 0 ||
     stopPositionCount() > 0 ||
     tagChangeCount() > 0 ||
+    stopMoveCount() > 0 ||
     stopAreaCount() > 0 ||
     routeMasterChangeCount() > 0 ||
     relationTagsEdited() ||
@@ -707,10 +709,14 @@ export const processRouteWarnings = (data) => {
 
     for (const warning of data.warnings) {
         // the relation's members are untouched, but the changeset still has its tags or
-        // stop tags to change, or a route master to put it in
+        // stops to move or change the tags of, or a route master to put it in
         if (
             warning.severity === 10 &&
-            (relationTagsEdited() || tagChangeCount() > 0 || stopAreaCount() > 0 || routeMasterChangeCount() > 0)
+            (relationTagsEdited() ||
+                tagChangeCount() > 0 ||
+                stopMoveCount() > 0 ||
+                stopAreaCount() > 0 ||
+                routeMasterChangeCount() > 0)
         )
             continue
 
@@ -1108,6 +1114,8 @@ const makeDefaultComment = () => {
     const areas =
         (newAreas ? `; added ${newAreas} stop area${plural(newAreas)}` : "") +
         (doneAreas ? `; completed ${doneAreas} stop area${plural(doneAreas)}` : "")
+    const movedCount = stopMoveCount()
+    const moved = movedCount ? `; moved ${movedCount} bus stop${plural(movedCount)}` : ""
     const tagged =
         (tagCounts.edited ? `; edited ${tagCounts.edited} bus stop${plural(tagCounts.edited)}` : "") +
         (tagCounts.naptan ? `; added NaPTAN tags to ${tagCounts.naptan} bus stop${plural(tagCounts.naptan)}` : "") +
@@ -1124,7 +1132,7 @@ const makeDefaultComment = () => {
     const detached = detachedCount
         ? `; removed from ${detachedCount} route master${plural(detachedCount)}`
         : ""
-    return makeRouteComment() + added + positions + areas + tagged + master + detached
+    return makeRouteComment() + added + positions + areas + moved + tagged + master + detached
 }
 
 const makeRouteComment = () => {
@@ -1458,6 +1466,7 @@ submitUploadBtn.onclick = async () => {
             newStopPositions: stopPositionsPayload(),
             stopAreas: stopAreasPayload(createdPlaceholders()),
             naptanTagAdditions: tagAdditionsPayload(),
+            stopMoves: stopMovesPayload(),
             ...routeMasterPayload(),
         }),
     })
@@ -1558,6 +1567,7 @@ submitDownloadBtn.onclick = async () => {
             newStopPositions: stopPositionsPayload(),
             stopAreas: stopAreasPayload(createdPlaceholders()),
             naptanTagAdditions: tagAdditionsPayload(),
+            stopMoves: stopMovesPayload(),
             ...routeMasterPayload(),
         }),
     })

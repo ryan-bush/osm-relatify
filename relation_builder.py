@@ -36,6 +36,7 @@ from stop_areas import (
     build_stop_area_modifications,
     check_new_stop_areas,
 )
+from stop_moves import StopMove, apply_stop_moves
 from tag_editing import apply_tag_changes, normalize_tags
 from utils import ensure_list
 
@@ -714,6 +715,7 @@ async def build_osm_change(
     new_stops: Sequence[NewBusStop] = (),
     new_stop_positions: Sequence[NewStopPosition] = (),
     tag_additions: Sequence[StopTagAddition] = (),
+    stop_moves: Sequence[StopMove] = (),
     stop_areas: Sequence[StopAreaChange] = (),
     route_master: RouteMasterChange | None = None,
     route_master_detach: Sequence[int] = (),
@@ -807,7 +809,9 @@ async def build_osm_change(
         _set_changeset_placeholder(way_data, include_changeset_id)
         result['osmChange']['modify']['way'].append(way_data)
 
-    for element_type, element in await build_tag_addition_elements(tag_additions, osm):
+    # a stop can be given tags and moved at once, which is one change to one element
+    stop_elements = await build_tag_addition_elements(tag_additions, osm)
+    for element_type, element in await apply_stop_moves(stop_moves, stop_elements, osm):
         element.pop('@timestamp', None)
         element.pop('@user', None)
         element.pop('@uid', None)
