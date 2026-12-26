@@ -20,7 +20,8 @@ import {
     removeNewStop,
     updateNewStop,
 } from "./busStopsNew.js"
-import { map, openInOpenStreetMap } from "./map.js"
+import { isImageryActive, map, openInOpenStreetMap, showImageryAt } from "./map.js"
+import { showMessage } from "./messageBox.js"
 import {
     addPlatformFill,
     addTagAddition,
@@ -76,6 +77,14 @@ import {
     setStopPosition,
     setStopPositionDirection,
 } from "./stopPositions.js"
+import {
+    applyStopMove,
+    clearStopMoves,
+    getStopMove,
+    isMovableStop,
+    moveStop,
+    undoStopMove,
+} from "./stopMoves.js"
 import { getSetting } from "./settings.js"
 import { effectiveName, placeKey } from "./stopNames.js"
 import { relationTags } from "./relationTagEditor.js"
@@ -106,6 +115,10 @@ let stopAreaReach = 300
 // The stop shown in the sidebar, by the key of its platform or, without one, its stop
 // position: kept as a key so a fresh download, which brings new objects, still finds it.
 let selectedKey = null
+
+// The selected stop's key while it can be dragged. Only ever the selected one, and only
+// over satellite imagery, which is what shows where the stop really is.
+let movingKey = null
 
 // whether the stop shown in the sidebar was offered Find route when it was last drawn
 let findRouteOffered = false
@@ -170,6 +183,8 @@ export function processBusStopData(fetchData) {
             busStopData = fetchData.busStops
         }
 
+        for (const entry of busStopData) if (entry.platform) applyStopMove(entry.platform)
+
         // stops the user placed are not in OSM yet, so no download brings them back
         busStopData.push(...newStopCollections())
         applyPendingStopPositions()
@@ -199,6 +214,7 @@ export function processBusStopData(fetchData) {
         setExistingStopAreas([])
         clearNewStops()
         clearTagAdditions()
+        clearStopMoves()
         clearStopAreas()
     }
 
@@ -276,6 +292,7 @@ function drawStop(key, parent, signature, draw) {
 
 export function updateBusStopsVisibility() {
     seenStops = new Set()
+    if (movingKey !== selectedKey) movingKey = null
 
     if (busStopData && waysRBush) {
         addNaptanStopsToLayer()
@@ -338,7 +355,10 @@ const isNearRoute = (latLng) =>
     }).length > 0
 
 function addBusStopToLayer(i, stop, name, role) {
-    if (!stop.member && !isNearRoute(stop.latLng)) return
+    const move = getStopMove(stop)
+    const moving = stopKey(stop) === movingKey
+    // one being moved stays in sight, however far from the route it is taken
+    if (!stop.member && !move && !moving && !isNearRoute(stop.latLng)) return
 
     const suggestion = naptanTagSuggestions.get(stopKey(stop))
     const addition = getTagAddition(stop)
@@ -347,7 +367,7 @@ function addBusStopToLayer(i, stop, name, role) {
     const className = `${
         undecided
             ? "bus-stop-icon bus-stop-naptan-undecided"
-            : addition
+            : addition || move
               ? "bus-stop-icon bus-stop-tags-added"
               : "bus-stop-icon"
     }${stopKey(stop) === selectedKey ? " bus-stop-selected" : ""}`
@@ -366,7 +386,12 @@ function addBusStopToLayer(i, stop, name, role) {
         : platformMissing
           ? `<br><small>Missing ${escapeHtml(tagList(platformMissing))}</small>`
           : ""
-    const tooltip = name + naptanNote + platformNote
+    const moveNote = moving
+        ? "<br><small>Drag to move</small>"
+        : move
+          ? "<br><small>Will be moved here</small>"
+          : ""
+    const tooltip = name + naptanNote + platformNote + moveNote
 
     const newStopPosition = busStopData[i].stop && isNewStop(busStopData[i].stop) ? busStopData[i].stop : null
     const signature = JSON.stringify([
@@ -376,6 +401,8 @@ function addBusStopToLayer(i, stop, name, role) {
         stop.latLng,
         className,
         tooltip,
+        moving,
+        move?.from,
         newStopPosition && [newStopPosition.latLng, newStopPosition.name],
     ])
 
@@ -383,6 +410,8 @@ function addBusStopToLayer(i, stop, name, role) {
         const marker = L.marker(stop.latLng, {
             icon: createBusStopIcon(`/static/img/bus_stop_${stop.member ? "on" : "off"}.webp`, stop.member ? 24 : 20, className),
             opacity: stop.member ? 1 : 0.8,
+            draggable: moving,
+            autoPan: true,
         }).addTo(group)
 
         marker.bindTooltip(tooltip, {
@@ -390,11 +419,99 @@ function addBusStopToLayer(i, stop, name, role) {
             offset: [0, -10],
         })
 
-        marker.on("click", () => setMemberState(i, !stop.member))
+        // a click that was meant to be a drag should not take the stop off the route
+        if (!moving) marker.on("click", () => setMemberState(i, !stop.member))
         marker.on("contextmenu", () => selectStop(stop))
+        marker.on("dragend", () => {
+            const { lat, lng } = marker.getLatLng()
+            changeStopPlace(stop, () => moveStop(stop, [lat, lng]))
+        })
+
+        if (move) addMovedFromToLayer(move, group)
 
         if (newStopPosition) addStopPositionToLayer(stop.latLng, newStopPosition, group)
     })
+}
+
+// where OSM has a stop that is being moved, joined to where it is going
+function addMovedFromToLayer(move, layer) {
+    const style = { color: "#2f7bd8", weight: 2, interactive: false }
+    L.circleMarker(move.from, { ...style, radius: 5, fillColor: "#fff", fillOpacity: 1 }).addTo(layer)
+    L.polyline([move.from, move.to], { ...style, dashArray: "3 3" }).addTo(layer)
+}
+
+function startMovingStop(stop) {
+    if (!showImageryAt(stop.latLng)) {
+        showMessage(
+            "warning",
+            "No satellite layer",
+            "Bus stops can only be moved over satellite imagery, and this map has no satellite layer. " +
+                "Add one, such as Mapbox Satellite by setting <code>MAPBOX_TOKEN</code>, then try again.",
+        )
+        return
+    }
+
+    movingKey = stopKey(stop)
+    updateBusStopsVisibility()
+    refreshStopPanel()
+}
+
+function stopMovingStop() {
+    movingKey = null
+    updateBusStopsVisibility()
+    refreshStopPanel()
+}
+
+// picking a map without imagery, or zooming out of it, puts the stop down
+map.on("imagerychange", () => {
+    if (movingKey && !isImageryActive()) stopMovingStop()
+})
+
+// `change` moves the stop, or puts it back; what was worked out from its place follows.
+function changeStopPlace(stop, change) {
+    const collection = findCollection(stopKey(stop))
+    if (!collection) return
+
+    const before = groupMembers(collectionsInGroup(collection))
+    change()
+    // listed by their distance from where the stop was
+    naptanRecords.delete(stopKey(stop))
+
+    if (!hasStopPosition(stop)) {
+        onBusStopDataChanged()
+        return
+    }
+
+    // as for a new stop: one it was being given is worked out afresh for where it now is
+    const placement = stopPositionFor(stop.latLng, true)
+    setStopPosition(stop, placement, nameOf(stop), directionFor(placement))
+    onStopPositionsChanged(collection, before)
+}
+
+function moveActions(stop) {
+    const actions = []
+    const moving = stopKey(stop) === movingKey
+
+    if (moving || isMovableStop(stop, waysData)) {
+        actions.push({
+            label: moving ? "Done moving" : "Move",
+            title: moving
+                ? "Drag the stop on the map, then click here"
+                : "Drag this stop to where it really is, over satellite imagery",
+            pressed: moving,
+            onClick: () => (moving ? stopMovingStop() : startMovingStop(stop)),
+        })
+    }
+
+    if (getStopMove(stop)) {
+        actions.push({
+            label: "Undo move",
+            title: "Put the stop back where OSM has it",
+            onClick: () => changeStopPlace(stop, () => undoStopMove(stop)),
+        })
+    }
+
+    return actions
 }
 
 // Offers a stop position on the road for a stop already in OSM that has none, or takes
@@ -1183,6 +1300,7 @@ function refreshStopPanel() {
     const actions = []
     const platformTags = platform ? platformTagsAction(platform) : null
     if (platformTags) actions.push(platformTags)
+    if (platform && existing) actions.push(...moveActions(platform))
 
     findRouteOffered = canFindRouteFrom(main.latLng)
     if (findRouteOffered) {
@@ -1223,6 +1341,7 @@ function refreshStopPanel() {
             existing ? `${main.type}/${osmId(main)}` : "new stop",
             platform ? "platform" : "stop position only",
             main.member ? "served by this route" : "not in this route",
+            ...(platform && getStopMove(platform) ? ["moved"] : []),
         ].join(" · "),
         onClose: deselectStop,
         parts: parts,
