@@ -121,7 +121,8 @@ async def lifespan(_: FastAPI):
 
 
 app = FastAPI(
-    debug=True,
+    # error pages with tracebacks and source, so never on a public instance
+    debug=TEST_ENV,
     lifespan=lifespan,
     default_response_class=ORJSONResponse,
     openapi_url=None,

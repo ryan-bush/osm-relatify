@@ -14,6 +14,8 @@ class _Reply:
     def __init__(self, elements):
         self._elements = elements
 
+    content = b''
+
     def json(self):
         return {'elements': self._elements}
 

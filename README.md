@@ -93,6 +93,7 @@ Everything below has a working default and can be set in `.env`:
 | `OVERPASS_FAIRWAYMAPPER_KEY` | Key for the [FairwayMapper](https://www.fairwaymapper.com) Overpass mirror. Tried before the public endpoints when set. |
 | `OVERPASS_API_ATTEMPTS` | Attempts per endpoint before moving to the next one. |
 | `OVERPASS_MAX_DATA_AGE` | How far behind live OSM an instance may be before its answers are refused. Seconds; defaults to an hour, and 0 turns the check off. |
+| `OVERPASS_CACHE_MIB` | Roughly how much memory downloaded map data may take up while it is kept for reuse, per worker. MiB; defaults to 512. |
 | `WEBSITE` | The URL recorded in changesets and the user agent. |
 | `SENTRY_DSN` | Enables error reporting, off unless set. |
 | `OSM_URL` | The OSM instance to sign in to and upload to. Defaults to live OSM. |
