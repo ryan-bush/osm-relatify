@@ -21,6 +21,7 @@ from config import (
     DOWNLOAD_RELATION_GRID_SIZE,
     DOWNLOAD_RELATION_WAY_BB_EXPAND,
     OVERPASS_API_ATTEMPTS,
+    OVERPASS_CACHE_MIB,
     OVERPASS_INSTANCES,
     OVERPASS_MAX_DATA_AGE,
     OverpassInstance,
@@ -342,6 +343,30 @@ class QueryRelationResult(NamedTuple):
     stop_areas: list[StopArea]
     driving_side: DrivingSide | None
     route_master_candidates: list[RouteMaster]
+
+
+class DownloadedArea(NamedTuple):
+    """One area as Overpass answered it, and roughly what keeping it costs in memory."""
+
+    elements_split: list[list[dict]]
+    size: int  # bytes
+
+
+# Walking a download to add up its size would take longer than parsing it, so both are
+# estimated from what is known already. Measured on a town and on central London, a parsed
+# reply takes 3.3 times its JSON and a result 1.4 kB a way; these are rounded up from that.
+_PARSED_SIZE_FACTOR = 4
+_RESULT_SIZE_PER_WAY = 2000  # bytes
+_RESULT_SIZE_BASE = 10_000  # bytes, so that results with no ways still count
+
+
+def _result_size(result: QueryRelationResult) -> int:
+    return _RESULT_SIZE_BASE + _RESULT_SIZE_PER_WAY * len(result.ways)
+
+
+_CACHE_BYTES = OVERPASS_CACHE_MIB * 1024 * 1024
+_DOWNLOAD_CACHE = TTLCache(maxsize=_CACHE_BYTES * 3 // 4, ttl=7200, getsizeof=lambda area: area.size)  # 2 hours
+_RESULT_CACHE = TTLCache(maxsize=_CACHE_BYTES // 4, ttl=60, getsizeof=_result_size)
 
 
 class QueryParentsResult(NamedTuple):
@@ -934,20 +959,20 @@ class Overpass:
     def __init__(self):
         pass
 
-    @cached(TTLCache(maxsize=1024, ttl=7200))  # 2 hours
+    @cached(_DOWNLOAD_CACHE)
     async def _query_relation_history_post(
         self,
         session: str,  # cache busting  # noqa: ARG002
         query: str,
         http_timeout: float,
         describe: str,
-    ) -> list[list[dict]]:
+    ) -> DownloadedArea:
         # here rather than at the call site, so an area already downloaded in this
         # session says nothing: it is answered from the cache without asking Overpass
         print(f'[OVERPASS] {describe}')
         r = await overpass_post(query, http_timeout)
         elements: list[dict] = r.json()['elements']
-        return split_by_count(elements)
+        return DownloadedArea(split_by_count(elements), len(r.content) * _PARSED_SIZE_FACTOR)
 
     async def _query_relation_history(
         self,
@@ -981,12 +1006,14 @@ class Overpass:
             timeout = min(180, 30 + 15 * len(cell_bbs))
             extras = build_download_extras(cell_bbs, ref, route_value)
             query = build_query(cell_bbs, cell_bbs_expand, timeout, route_type, extras.statements)
-            elements_split = await self._query_relation_history_post(
+            area = await self._query_relation_history_post(
                 download_hist.session,
                 query,
                 timeout,
                 f'Downloading {len(cell_bbs)} cells for relation {relation_id}',
             )
+
+            elements_split = area.elements_split
 
             # what rode along with this area, before the area itself is merged with the rest
             extra_split = elements_split[len(elements_split) - extras.blocks :]
@@ -1011,7 +1038,7 @@ class Overpass:
 
         return all_elements_split, bbc, driving_side, list(candidates.values())
 
-    @cached(TTLCache(maxsize=128, ttl=60))
+    @cached(_RESULT_CACHE)
     async def query_relation(
         self,
         relation_id: int,

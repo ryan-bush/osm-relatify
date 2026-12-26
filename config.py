@@ -178,6 +178,12 @@ OVERPASS_API_ATTEMPTS = int(os.getenv('OVERPASS_API_ATTEMPTS', '2'))
 # seconds to a couple of minutes behind, so an hour is generous; 0 turns the check off.
 OVERPASS_MAX_DATA_AGE = float(os.getenv('OVERPASS_MAX_DATA_AGE', '3600'))  # seconds
 
+# How much memory downloaded map data may take up while it is kept for reuse: three
+# quarters for the downloads themselves, a quarter for the routes worked out from them.
+# Past it the least recently used go first, and are asked of Overpass again if needed.
+# This is per gunicorn worker, and on top of what the app itself uses.
+OVERPASS_CACHE_MIB = int(os.getenv('OVERPASS_CACHE_MIB', '512'))
+
 TAG_MAX_LENGTH = 255
 
 # Tags the application interprets when loading a relation; editing them would change

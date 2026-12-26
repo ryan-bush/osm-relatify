@@ -25,6 +25,8 @@ class _Reply:
         # the elements come back in groups, each closed by a count element
         self._elements = [{'type': 'count'} for _ in range(splits)]
 
+    content = b''
+
     def json(self):
         return {'elements': self._elements}
 
