@@ -806,6 +806,84 @@ def _shortest_drives(
     return distances, steps_back
 
 
+class DetourFinder:
+    """Finds the drives that leave a route, go in through a way entry and come back to where they left."""
+
+    def __init__(self, graph: dict[GraphKey, GraphValue], ways: dict[ElementId, FetchRelationElement]) -> None:
+        self._graph = graph
+        self._ways = ways
+        # a plain dict: compiled, Cython rejects a defaultdict for a `dict` annotation
+        self._predecessors: dict[GraphKey, list[GraphKey]] = {}
+        for key in graph:
+            for neighbor in self._successors(key):
+                self._predecessors.setdefault(neighbor, []).append(key)
+        self._drives: dict[GraphKey, tuple] = {}
+
+    def _successors(self, key: GraphKey) -> tuple[GraphKey, ...]:
+        return self._graph[key._replace(is_start=not key.is_start)].connected_to
+
+    def _preceding(self, key: GraphKey) -> list[GraphKey]:
+        return self._predecessors.get(key, [])
+
+    def _drives_of(self, entry: GraphKey) -> tuple:
+        if entry not in self._drives:
+            self._drives[entry] = (
+                *_shortest_drives(entry, self._preceding, self._ways),
+                *_shortest_drives(entry, self._successors, self._ways),
+            )
+        return self._drives[entry]
+
+    def places(
+        self,
+        path: Sequence[GraphKey],
+        entry: GraphKey,
+        rejoin_by: Sequence[int] | None = None,
+    ) -> list[tuple[float, int, int, GraphKey, GraphKey]]:
+        """Where in the path a detour fits, as (length added, start, end, first way, last way).
+
+        The detour goes between path[start] and path[end + 1]. It comes back to the point it
+        left at, so that end is start, unless rejoin_by has the furthest end for each start:
+        the ways in between are then left out.
+        """
+        to_entry, _, from_entry, _ = self._drives_of(entry)
+        entry_length = self._ways[entry.way_id].length
+        result = []
+
+        for start in range(len(path) - 1):
+            leaves = [key for key in self._successors(path[start]) if key in to_entry]
+            if not leaves:
+                continue
+            leave = min(leaves, key=to_entry.__getitem__)
+            left_out = 0.0
+
+            for end in range(start, (start if rejoin_by is None else rejoin_by[start]) + 1):
+                if end > start:
+                    left_out += self._ways[path[end].way_id].length
+                rejoins = [key for key in self._preceding(path[end + 1]) if key in from_entry]
+                if not rejoins:
+                    continue
+                rejoin = min(rejoins, key=from_entry.__getitem__)
+                length = to_entry[leave] + entry_length + from_entry[rejoin] - left_out
+                result.append((length, start, end, leave, rejoin))
+
+        return result
+
+    def detour(self, entry: GraphKey, leave: GraphKey, rejoin: GraphKey) -> tuple[GraphKey, ...]:
+        """The ways driven from leave through entry to rejoin."""
+        _, towards_entry, _, back_to_entry = self._drives_of(entry)
+
+        detour = [leave]
+        while detour[-1] != entry:
+            detour.append(towards_entry[detour[-1]])
+        tail = []
+        key = rejoin
+        while key != entry:
+            tail.append(key)
+            key = back_to_entry[key]
+
+        return (*detour, *reversed(tail))
+
+
 def insert_skipped_detours(
     best_path: BestPath,
     graph: dict[GraphKey, GraphValue],
@@ -823,21 +901,7 @@ def insert_skipped_detours(
     same point. Laps this adds are for drop_redundant_loops() to cut out.
     """
 
-    def exit_at(key: GraphKey) -> GraphKey:
-        return key._replace(is_start=not key.is_start)
-
-    def successors(key: GraphKey) -> tuple[GraphKey, ...]:
-        return graph[exit_at(key)].connected_to
-
-    # a plain dict: compiled, Cython rejects a defaultdict for a `dict` annotation
-    predecessors: dict[GraphKey, list[GraphKey]] = {}
-    for key in graph:
-        for neighbor in successors(key):
-            predecessors.setdefault(neighbor, []).append(key)
-
-    def preceding(key: GraphKey) -> list[GraphKey]:
-        return predecessors.get(key, [])
-
+    finder = DetourFinder(graph, ways)
     path = best_path.path
     unreachable: set[ElementId] = set()
 
@@ -848,44 +912,17 @@ def insert_skipped_detours(
             break
 
         way_id = missing[0]
-        best: tuple[float, int, list[GraphKey]] | None = None
-
-        for entry in (GraphKey(way_id, BOOL_START), GraphKey(way_id, BOOL_END)):
-            to_entry, towards_entry = _shortest_drives(entry, preceding, ways)
-            from_entry, back_to_entry = _shortest_drives(entry, successors, ways)
-            entry_length = ways[way_id].length
-
-            for index in range(len(path) - 1):
-                # leaving after path[index] and rejoining before path[index + 1] meets the route at one point
-                leaves = [key for key in successors(path[index]) if key in to_entry]
-                rejoins = [key for key in preceding(path[index + 1]) if key in from_entry]
-                if not leaves or not rejoins:
-                    continue
-
-                leave = min(leaves, key=to_entry.__getitem__)
-                rejoin = min(rejoins, key=from_entry.__getitem__)
-                length = to_entry[leave] + entry_length + from_entry[rejoin]
-                if best is not None and best[0] <= length:
-                    continue
-
-                detour = [leave]
-                while detour[-1] != entry:
-                    detour.append(towards_entry[detour[-1]])
-                tail = []
-                key = rejoin
-                while key != entry:
-                    tail.append(key)
-                    key = back_to_entry[key]
-                detour.extend(reversed(tail))
-
-                best = (length, index, detour)
-
-        if best is None:
+        places = [
+            (length, start, entry, leave, rejoin)
+            for entry in (GraphKey(way_id, BOOL_START), GraphKey(way_id, BOOL_END))
+            for length, start, _, leave, rejoin in finder.places(path, entry)
+        ]
+        if not places:
             unreachable.add(way_id)
             continue
 
-        _, index, detour = best
-        path = (*path[: index + 1], *detour, *path[index + 1 :])
+        _, start, entry, leave, rejoin = min(places, key=lambda place: place[0])
+        path = (*path[: start + 1], *finder.detour(entry, leave, rejoin), *path[start + 1 :])
 
     if path is best_path.path:
         return best_path
@@ -1019,6 +1056,60 @@ def moves_not_met(plan: Sequence[ElementId], moved: Collection[int], visits: Seq
     return not_met
 
 
+def visits_to_add(plan: Sequence[ElementId], visits: Sequence[ElementId]) -> list[ElementId]:
+    """The stops the plan has the bus come back to later on, more often than the route does.
+
+    A stop planned twice in a row does not count: there is nothing in between to come back from.
+    """
+    asked: dict[ElementId, int] = {}
+    for i, stop_id in enumerate(plan):
+        if i == 0 or plan[i - 1] != stop_id:
+            asked[stop_id] = asked.get(stop_id, 0) + 1
+
+    return [stop_id for stop_id, times in asked.items() if times > 1 and times > visits.count(stop_id) > 0]
+
+
+def _is_one_visit_more(visits: Sequence[ElementId], more: Sequence[ElementId], stop_id: ElementId) -> bool:
+    """Whether more is visits with stop_id once more, and every other stop still in its place."""
+    return len(more) == len(visits) + 1 and any(
+        visit == stop_id and [*more[:i], *more[i + 1 :]] == list(visits) for i, visit in enumerate(more)
+    )
+
+
+# The most main road a detour back to a stop can be driven instead of.
+MAX_LEFT_OUT_LENGTH = 1000  # meters
+
+
+def _rejoin_by(
+    path: Sequence[GraphKey],
+    ways: dict[ElementId, FetchRelationElement],
+    id_sorted_bus_map: dict[ElementId, list[SortedBusEntry]],
+) -> list[int]:
+    """For each index, how far on a detour can rejoin the path and only leave out ways it can do without.
+
+    Those have no stop, and are driven at another time too, so each member way is still driven.
+    """
+    times_driven: dict[ElementId, int] = {}
+    for key in path:
+        times_driven[key.way_id] = times_driven.get(key.way_id, 0) + 1
+
+    result = []
+    for start in range(len(path) - 1):
+        end = start
+        length = 0.0
+        left_out: dict[ElementId, int] = {}
+        while end + 2 < len(path):
+            way_id = path[end + 1].way_id
+            length += ways[way_id].length
+            left_out[way_id] = left_out.get(way_id, 0) + 1
+            if length > MAX_LEFT_OUT_LENGTH or way_id in id_sorted_bus_map or left_out[way_id] >= times_driven[way_id]:
+                break
+            end += 1
+        result.append(end)
+
+    return result
+
+
 # The most time spent rearranging the route to follow the mapper's stop order.
 FOLLOW_STOP_PLAN_TIME = 0.5  # seconds; with MAX_SEARCH_TIME, must stay below the request timeout in main.py
 
@@ -1047,6 +1138,10 @@ def follow_stop_plan(
     A loop brings all of its stops with it, and the mapper may have moved only some of them.
     So `moved`, the indexes in the plan of the visits they moved, are put in their places
     first, even where the rest of a loop then ends up away from where the plan still has it.
+
+    The mapper can also have the bus serve a stop again later on. The search drives a loop to
+    a stop once, as a second time gains it nothing: into Kirkwall Airport on the way out, and
+    past it on the way back. Where the plan has the stop again, the bus is sent round again.
     """
     if not plan:
         return best_path
@@ -1065,7 +1160,43 @@ def follow_stop_plan(
     path = best_path.path
     current = cost_of(path)
 
+    def with_visit_added(path: tuple[GraphKey, ...]) -> tuple[tuple[int, int], tuple[GraphKey, ...]] | None:
+        """The path sent back to a stop where the plan has it again, by the shortest way there is, and its cost."""
+        visits = planned_stop_visits(path, ways, id_sorted_bus_map, repeats)
+        to_add = visits_to_add(plan, visits)
+        if not to_add:
+            return None
+
+        cost = cost_of(path)
+        rejoin_by = _rejoin_by(path, ways, id_sorted_bus_map)
+
+        for stop_id in to_add:
+            places = [
+                (*place, entry)
+                for entry in graph
+                if any(b.bus_stop_collection.best.id == stop_id for b in get_bus_stops_at(entry, id_sorted_bus_map)[0])
+                for place in finder.places(path, entry, rejoin_by)
+            ]
+            for _, start, end, leave, rejoin, entry in sorted(places, key=lambda place: place[0]):
+                if time.monotonic() >= deadline:
+                    return None
+                candidate = (*path[: start + 1], *finder.detour(entry, leave, rejoin), *path[end + 1 :])
+                candidate_visits = planned_stop_visits(candidate, ways, id_sorted_bus_map, repeats)
+                if not _is_one_visit_more(visits, candidate_visits, stop_id):
+                    continue
+                candidate_cost = cost_of(candidate)
+                if candidate_cost[0] <= cost[0] and candidate_cost[1] < cost[1]:
+                    return candidate_cost, candidate
+
+        return None
+
+    finder = DetourFinder(graph, ways)
+
     while any(current) and time.monotonic() < deadline:
+        if (added := with_visit_added(path)) is not None:
+            current, path = added
+            continue
+
         # how many ways with a stop come before each index; a loop without one cannot change the order
         stop_ways_before = [0]
         for key in path:
