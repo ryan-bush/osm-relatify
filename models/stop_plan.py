@@ -17,3 +17,5 @@ class StopPlanEntry:
 
     id: ElementId
     role: StopRole = 'auto'
+    # a visit the mapper moved, which is put in its place ahead of those they left alone
+    moved: bool = False

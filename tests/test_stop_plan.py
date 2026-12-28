@@ -10,7 +10,7 @@ from models.relation_member import RelationMember
 from models.stop_plan import StopPlanEntry
 from relation_builder import SortedBusEntry, sort_and_upgrade_members
 from route_warnings import _check_for_bus_stop_not_reached
-from tests.test_route_search import _assert_continuous, _junction_loops
+from tests.test_route_search import _assert_continuous, _junction_loops, _oneway_network
 
 
 def _collection(stop_id, lat_lng=(51.0, 0.0)):
@@ -200,3 +200,76 @@ def test_the_route_follows_the_mapper_order_end_to_end():
 
     assert sorted(automatic) == ['B', 'E']
     assert run(reversed_plan) == automatic[::-1]
+
+
+def _town_centre():
+    """Stewarton: the block between The Cross (x), Rig Street and Avenue Street (j) is driven
+    once in the middle of the route, and the route ends part way round it."""
+    coords = {
+        'x': (51.0000, 0.0000),
+        'j': (51.0020, 0.0010),
+        's': (51.0010, 0.0020),
+        'w': (51.0000, -0.0020),
+        'e': (50.9980, 0.0010),
+        'n': (51.0040, 0.0020),
+    }
+    way_nodes = {
+        'west_out': ['x', 'w'],
+        'west_back': ['w', 'x'],
+        'rig': ['x', 'j'],
+        'avenue': ['j', 's'],
+        'high': ['s', 'x'],
+        'south': ['x', 'e'],
+        'east': ['e', 'n'],
+        'north': ['n', 'j'],
+    }
+    return _oneway_network(way_nodes, coords)
+
+
+TOWN_STOPS = {
+    'west_back': 'Cross',
+    'rig': 'Rig',
+    'avenue': 'Avenue',
+    'south': 'Kersland',
+    'north': 'Brown',
+}
+TOWN_LATE = ['high', 'west_out', 'west_back', 'south', 'east', 'north', 'avenue', 'high', 'rig', 'avenue']
+TOWN_EARLY = ['high', 'west_out', 'west_back', 'rig', 'avenue', 'high', 'south', 'east', 'north', 'avenue']
+
+
+def _follow_town(plan, moved):
+    ways = _town_centre()
+    bus_map = _bus_map(*((way_id, _collection(stop_id)) for way_id, stop_id in TOWN_STOPS.items()))
+    best_path = route_module.BestPath.zero()._replace(path=_path(TOWN_LATE))
+
+    result = follow_stop_plan(best_path, build_graph(ways), ways, bus_map, [ElementId(p) for p in plan], moved)
+
+    _assert_continuous(result.path, ways)
+    return [str(key.way_id) for key in result.path]
+
+
+def test_a_loop_can_move_to_a_pass_through_another_point_on_it():
+    plan = ['Cross', 'Rig', 'Avenue', 'Kersland', 'Brown', 'Avenue']
+
+    assert _follow_town(plan, []) == TOWN_EARLY
+
+
+def test_moving_one_stop_brings_the_others_on_its_loop_along():
+    """Any one of them moved alone would otherwise put more stops out of the planned order."""
+    # as listed before: Cross, Kersland, Brown, Avenue, Rig, Avenue
+    assert _follow_town(['Cross', 'Avenue', 'Kersland', 'Brown', 'Rig', 'Avenue'], [1]) == TOWN_EARLY
+    assert _follow_town(['Cross', 'Rig', 'Kersland', 'Brown', 'Avenue', 'Avenue'], [1]) == TOWN_EARLY
+
+
+def test_a_move_the_ways_cannot_drive_keeps_the_route():
+    # Brown is only ever reached by way of Kersland
+    assert _follow_town(['Cross', 'Brown', 'Kersland', 'Avenue', 'Rig', 'Avenue'], [1]) == TOWN_LATE
+
+
+def test_several_stops_moved_together_are_each_put_in_their_place():
+    assert _follow_town(['Cross', 'Rig', 'Avenue', 'Kersland', 'Brown', 'Avenue'], [1, 2]) == TOWN_EARLY
+
+
+def test_a_move_the_ways_cannot_drive_does_not_hold_back_the_others():
+    # Rig can go before Kersland; Brown cannot
+    assert _follow_town(['Cross', 'Brown', 'Rig', 'Kersland', 'Avenue', 'Avenue'], [1, 2]) == TOWN_EARLY

@@ -1,12 +1,12 @@
 import asyncio
 import time
 from collections import Counter
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import replace
 from functools import partial
 from heapq import heappop, heappush
-from itertools import chain, count
+from itertools import chain, combinations, count
 from typing import NamedTuple, Self
 
 import cython
@@ -950,6 +950,45 @@ def stops_out_of_order(plan: Sequence[ElementId], visits: Sequence[ElementId]) -
     return len(plan) - _in_order_count(plan, visits)
 
 
+def moves_not_met(plan: Sequence[ElementId], moved: Collection[int], visits: Sequence[ElementId]) -> int:
+    """How many of the moved visits the route does not make where they were moved to.
+
+    That is between the nearest visits either side in the plan that were left alone, so one
+    move the ways cannot drive does not count against another beside it. The nth time the
+    plan has a stop is the nth time the route visits it.
+    """
+    if not moved:
+        return 0
+
+    visited_at: dict[ElementId, list[int]] = {}
+    for position, visit in enumerate(visits):
+        visited_at.setdefault(visit, []).append(position)
+
+    seen: dict[ElementId, int] = {}
+    positions: list[int | None] = []
+    for stop_id in plan:
+        nth = seen.get(stop_id, 0)
+        seen[stop_id] = nth + 1
+        stop_positions = visited_at.get(stop_id, [])
+        positions.append(stop_positions[nth] if nth < len(stop_positions) else None)
+
+    anchors = [i for i, position in enumerate(positions) if i not in moved and position is not None]
+
+    not_met = 0
+    for index in moved:
+        position = positions[index]
+        before = max((i for i in anchors if i < index), default=None)
+        after = min((i for i in anchors if i > index), default=None)
+        if (
+            position is None
+            or (before is not None and positions[before] > position)
+            or (after is not None and positions[after] < position)
+        ):
+            not_met += 1
+
+    return not_met
+
+
 # The most time spent rearranging the route to follow the mapper's stop order.
 FOLLOW_STOP_PLAN_TIME = 0.5  # seconds; with MAX_SEARCH_TIME, must stay below the request timeout in main.py
 
@@ -960,6 +999,7 @@ def follow_stop_plan(
     ways: dict[ElementId, FetchRelationElement],
     id_sorted_bus_map: dict[ElementId, list[SortedBusEntry]],
     plan: Sequence[ElementId],
+    moved: Collection[int] = (),
 ) -> BestPath:
     """Drive the loops of the route on the passes that serve the stops in the mapper's order.
 
@@ -969,12 +1009,21 @@ def follow_stop_plan(
     to Marston can be served on the way in or on the way out. Moving a loop to another pass
     drives the same ways and serves the same stops; only the order they come in changes,
     and the order is what the mapper set.
+
+    A loop can be joined at any point on it: through Stewarton, the block that is lapped
+    from Avenue Street at the end of the route can be lapped from The Cross instead, half
+    way along it.
+
+    A loop brings all of its stops with it, and the mapper may have moved only some of them.
+    So `moved`, the indexes in the plan of the visits they moved, are put in their places
+    first, even where the rest of a loop then ends up away from where the plan still has it.
     """
     if not plan:
         return best_path
 
     deadline = time.monotonic() + FOLLOW_STOP_PLAN_TIME
-    repeats = Counter(plan)
+    # a plain dict: compiled, Cython rejects a Counter for a `dict` annotation
+    repeats = dict(Counter(plan))
 
     def exit_point(key: GraphKey) -> tuple[float, float]:
         lat_lngs = ways[key.way_id].latLngs
@@ -983,13 +1032,14 @@ def follow_stop_plan(
     def joins(before: GraphKey, after: GraphKey) -> bool:
         return after in graph[before._replace(is_start=not before.is_start)].connected_to
 
-    def out_of_order(path: Sequence[GraphKey]) -> int:
-        return stops_out_of_order(plan, route_stop_visits(path, id_sorted_bus_map, repeats))
+    def cost_of(path: Sequence[GraphKey]) -> tuple[int, int]:
+        visits = route_stop_visits(path, id_sorted_bus_map, repeats)
+        return moves_not_met(plan, moved, visits), stops_out_of_order(plan, visits)
 
     path = best_path.path
-    current = out_of_order(path)
+    current = cost_of(path)
 
-    while current and time.monotonic() < deadline:
+    while any(current) and time.monotonic() < deadline:
         # how many ways with a stop come before each index; a loop without one cannot change the order
         stop_ways_before = [0]
         for key in path:
@@ -1000,37 +1050,47 @@ def follow_stop_plan(
         for index, key in enumerate(path[:-1]):
             passes.setdefault(exit_point(key), []).append(index)
 
-        best: tuple[int, tuple[GraphKey, ...]] | None = None
+        best: tuple[tuple[int, int], tuple[GraphKey, ...]] | None = None
+        # a loop sharing a stretch with the route makes the same route from each point along it
+        tried: set[tuple[GraphKey, ...]] = {path}
 
-        for indexes in passes.values():
-            for i, start in enumerate(indexes):
-                for end in indexes[i + 1 :]:
-                    # the loop is path[start + 1 : end + 1], leaving the point and coming back to it
-                    if stop_ways_before[end + 1] == stop_ways_before[start + 1]:
-                        continue
-                    # without it, the way after it has to follow straight on from the way before it
-                    if not joins(path[start], path[end + 1]):
-                        continue
-
-                    loop = path[start + 1 : end + 1]
-
-                    for other in indexes:
-                        if start <= other <= end:
-                            continue
-                        if not (joins(path[other], loop[0]) and joins(loop[-1], path[other + 1])):
-                            continue
-
-                        if other < start:
-                            candidate = (*path[: other + 1], *loop, *path[other + 1 : start + 1], *path[end + 1 :])
-                        else:
-                            candidate = (*path[: start + 1], *path[end + 1 : other + 1], *loop, *path[other + 1 :])
-
-                        cost = out_of_order(candidate)
-                        if cost < current and (best is None or cost < best[0]):
-                            best = (cost, candidate)
-
+        for start, end in chain.from_iterable(combinations(indexes, 2) for indexes in passes.values()):
             if time.monotonic() >= deadline:
                 break
+            # the loop is path[start + 1 : end + 1], leaving the point and coming back to it
+            if stop_ways_before[end + 1] == stop_ways_before[start + 1]:
+                continue
+            # without it, the way after it has to follow straight on from the way before it
+            if not joins(path[start], path[end + 1]):
+                continue
+
+            # driven from another point on it, the loop runs on from its last way to its first
+            closes = joins(path[end], path[start + 1])
+
+            for last in range(start + 1, end + 1):
+                if last != end and not closes:
+                    continue
+
+                loop = (*path[last + 1 : end + 1], *path[start + 1 : last + 1])
+
+                for other in passes[exit_point(path[last])]:
+                    if start <= other <= end:
+                        continue
+                    if not (joins(path[other], loop[0]) and joins(loop[-1], path[other + 1])):
+                        continue
+
+                    if other < start:
+                        candidate = (*path[: other + 1], *loop, *path[other + 1 : start + 1], *path[end + 1 :])
+                    else:
+                        candidate = (*path[: start + 1], *path[end + 1 : other + 1], *loop, *path[other + 1 :])
+
+                    if candidate in tried:
+                        continue
+                    tried.add(candidate)
+
+                    cost = cost_of(candidate)
+                    if cost < current and (best is None or cost < best[0]):
+                        best = (cost, candidate)
 
         if best is None:
             break
@@ -1073,7 +1133,8 @@ def finalize_route(
 
     route_bus_stops = []
 
-    repeats = Counter(entry.id for entry in stop_plan)
+    # a plain dict: compiled, Cython rejects a Counter for a `dict` annotation
+    repeats = dict(Counter(entry.id for entry in stop_plan))
 
     for stop_id in route_stop_visits(best_path.path, id_sorted_bus_map, repeats):
         collection = id_collection_map[stop_id]
@@ -1137,7 +1198,9 @@ async def calc_bus_route(
         with print_run_time('Following the stop order'):
             # a stop taken off the route since the mapper arranged them has no place to be put in
             member_ids = {collection.best.id for collection in bus_stop_collections}
-            plan = [entry.id for entry in stop_plan if entry.id in member_ids]
-            best_path = follow_stop_plan(best_path, graph, ways_members, id_sorted_bus_map, plan)
+            entries = [entry for entry in stop_plan if entry.id in member_ids]
+            plan = [entry.id for entry in entries]
+            moved = [i for i, entry in enumerate(entries) if entry.moved]
+            best_path = follow_stop_plan(best_path, graph, ways_members, id_sorted_bus_map, plan, moved)
 
     return finalize_route(best_path, ways_members, bus_stop_collections, tags, id_sorted_bus_map, stop_plan)
