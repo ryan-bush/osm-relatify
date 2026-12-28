@@ -1,5 +1,8 @@
 import asyncio
 from concurrent.futures import ProcessPoolExecutor
+from dataclasses import replace
+
+import pytest
 
 from cython_lib import route as route_module
 from cython_lib.route import build_graph, calc_bus_route, follow_stop_plan, route_stop_visits
@@ -273,3 +276,75 @@ def test_several_stops_moved_together_are_each_put_in_their_place():
 def test_a_move_the_ways_cannot_drive_does_not_hold_back_the_others():
     # Rig can go before Kersland; Brown cannot
     assert _follow_town(['Cross', 'Brown', 'Rig', 'Kersland', 'Avenue', 'Avenue'], [1, 2]) == TOWN_EARLY
+
+
+# Kirkwall Travel Centre: the stand is on a one-way bay lane, and a round trip comes back to
+# the start of that lane without driving it again
+STAND = _collection('Stand', (58.98305, -2.96228))
+FAR_END = _collection('Far', (58.99305, -2.96228))
+
+
+def _travel_centre():
+    coords = {
+        'bay_in': (58.98303, -2.96187),
+        'bay_out': (58.98301, -2.96248),
+        'far': (58.99300, -2.96240),
+        'back': (58.98800, -2.95500),
+    }
+    way_nodes = {
+        'bay': ['bay_in', 'bay_out'],
+        'outward': ['bay_out', 'far'],
+        'return': ['far', 'back'],
+        'approach': ['back', 'bay_in'],
+    }
+    return _oneway_network(way_nodes, coords)
+
+
+def _travel_centre_route(end_way, stop_plan, collections=(STAND, FAR_END)):
+    async def calculate():
+        with ProcessPoolExecutor(2) as executor:
+            return await calc_bus_route(
+                _travel_centre(),
+                ElementId('bay'),
+                ElementId(end_way),
+                list(collections),
+                {'type': 'route', 'route': 'bus'},
+                executor,
+                n_processes=2,
+                driving_side='left',
+                stop_plan=[StopPlanEntry(id=ElementId(i), role=role, moved=moved) for i, role, moved in stop_plan],
+            )
+
+    return asyncio.run(calculate())
+
+
+def _stops_of(route):
+    return [str(collection.best.id) for collection in route.busStops]
+
+
+SERVED_AT_BOTH_ENDS = [('Stand', 'entry_only', False), ('Far', 'auto', False), ('Stand', 'exit_only', True)]
+
+
+@pytest.mark.parametrize('end_way', ['approach', 'bay'])
+def test_a_round_trip_can_serve_its_first_stop_again_at_the_end(end_way):
+    route = _travel_centre_route(end_way, SERVED_AT_BOTH_ENDS)
+
+    assert _stops_of(route) == ['Stand', 'Far', 'Stand']
+
+    plan = [StopPlanEntry(id=ElementId(i), role=role) for i, role, _ in SERVED_AT_BOTH_ENDS]
+    assert _roles(sort_and_upgrade_members(replace(route, ways=()), [], plan)) == [
+        'platform_entry_only',
+        'platform',
+        'platform_exit_only',
+    ]
+
+
+def test_a_round_trip_lists_its_first_stop_once_unless_the_mapper_asks_for_more():
+    assert _stops_of(_travel_centre_route('approach', [])) == ['Stand', 'Far']
+    # and never more often than the bus is there
+    thrice = [*SERVED_AT_BOTH_ENDS, ('Stand', 'auto', False)]
+    assert _stops_of(_travel_centre_route('approach', thrice)) == ['Stand', 'Far', 'Stand']
+
+
+def test_a_route_that_ends_elsewhere_does_not_serve_its_first_stop_again():
+    assert _stops_of(_travel_centre_route('return', SERVED_AT_BOTH_ENDS)) == ['Stand', 'Far']

@@ -12,6 +12,7 @@ from typing import NamedTuple, Self
 import cython
 import networkx as nx
 
+from config import BUS_COLLECTION_SEARCH_AREA
 from cython_lib.geoutils import haversine_distance
 from models.element_id import ElementId
 from models.fetch_relation import FetchRelationBusStopCollection, FetchRelationElement
@@ -711,10 +712,6 @@ def drop_redundant_loops(
     ran out of time before finding it; cutting the loop out gets there regardless.
     """
 
-    def exit_point(key: GraphKey) -> tuple[float, float]:
-        lat_lngs = ways[key.way_id].latLngs
-        return lat_lngs[-1] if key.is_start else lat_lngs[0]
-
     path = best_path.path
     way_ids = {key.way_id for key in path}
     visited, almost_visited = _bus_stop_visits(path, id_sorted_bus_map)
@@ -726,7 +723,7 @@ def drop_redundant_loops(
         last_arrival: dict[tuple[float, float], int] = {}
 
         for index, key in enumerate(path[:-1]):
-            point = exit_point(key)
+            point = _exit_point(key, ways)
             loop_start = last_arrival.get(point)
             last_arrival[point] = index
             if loop_start is None:
@@ -928,6 +925,39 @@ def route_stop_visits(
     return [positions[position] for position in sorted(positions)]
 
 
+def _exit_point(key: GraphKey, ways: dict[ElementId, FetchRelationElement]) -> tuple[float, float]:
+    lat_lngs = ways[key.way_id].latLngs
+    return lat_lngs[-1] if key.is_start else lat_lngs[0]
+
+
+def planned_stop_visits(
+    path: Sequence[GraphKey],
+    ways: dict[ElementId, FetchRelationElement],
+    id_sorted_bus_map: dict[ElementId, list[SortedBusEntry]],
+    repeats: dict[ElementId, int],
+) -> list[ElementId]:
+    """The stops the route lists, with its first again at the end where the mapper has the bus return to it.
+
+    A round trip can come back to its first stop without passing it twice: into a bus
+    station, the ways end where the lane of the stand it left from begins, and that lane is
+    only driven once. The stop is served there all the same.
+    """
+    visits = route_stop_visits(path, id_sorted_bus_map, repeats)
+    if len(visits) < 2 or visits[-1] == visits[0] or visits.count(visits[0]) >= repeats.get(visits[0], 1):
+        return visits
+
+    first = next(
+        b.bus_stop_collection.best
+        for entries in id_sorted_bus_map.values()
+        for b in entries
+        if b.bus_stop_collection.best.id == visits[0]
+    )
+    if haversine_distance(first.latLng, _exit_point(path[-1], ways)) <= BUS_COLLECTION_SEARCH_AREA:
+        visits.append(visits[0])
+
+    return visits
+
+
 def _in_order_count(plan: Sequence[ElementId], visits: Sequence[ElementId]) -> int:
     """How many of the planned visits the route makes in the planned order: their longest common subsequence."""
     row = [0] * (len(plan) + 1)
@@ -1025,15 +1055,11 @@ def follow_stop_plan(
     # a plain dict: compiled, Cython rejects a Counter for a `dict` annotation
     repeats = dict(Counter(plan))
 
-    def exit_point(key: GraphKey) -> tuple[float, float]:
-        lat_lngs = ways[key.way_id].latLngs
-        return lat_lngs[-1] if key.is_start else lat_lngs[0]
-
     def joins(before: GraphKey, after: GraphKey) -> bool:
         return after in graph[before._replace(is_start=not before.is_start)].connected_to
 
     def cost_of(path: Sequence[GraphKey]) -> tuple[int, int]:
-        visits = route_stop_visits(path, id_sorted_bus_map, repeats)
+        visits = planned_stop_visits(path, ways, id_sorted_bus_map, repeats)
         return moves_not_met(plan, moved, visits), stops_out_of_order(plan, visits)
 
     path = best_path.path
@@ -1048,7 +1074,7 @@ def follow_stop_plan(
         # the indexes of the ways the route leaves each point by
         passes: dict[tuple[float, float], list[int]] = {}
         for index, key in enumerate(path[:-1]):
-            passes.setdefault(exit_point(key), []).append(index)
+            passes.setdefault(_exit_point(key, ways), []).append(index)
 
         best: tuple[tuple[int, int], tuple[GraphKey, ...]] | None = None
         # a loop sharing a stretch with the route makes the same route from each point along it
@@ -1073,7 +1099,7 @@ def follow_stop_plan(
 
                 loop = (*path[last + 1 : end + 1], *path[start + 1 : last + 1])
 
-                for other in passes[exit_point(path[last])]:
+                for other in passes[_exit_point(path[last], ways)]:
                     if start <= other <= end:
                         continue
                     if not (joins(path[other], loop[0]) and joins(loop[-1], path[other + 1])):
@@ -1136,7 +1162,7 @@ def finalize_route(
     # a plain dict: compiled, Cython rejects a Counter for a `dict` annotation
     repeats = dict(Counter(entry.id for entry in stop_plan))
 
-    for stop_id in route_stop_visits(best_path.path, id_sorted_bus_map, repeats):
+    for stop_id in planned_stop_visits(best_path.path, ways, id_sorted_bus_map, repeats):
         collection = id_collection_map[stop_id]
 
         if collection.stop is not None and collection.stop.latLng not in route_latlons_set:
