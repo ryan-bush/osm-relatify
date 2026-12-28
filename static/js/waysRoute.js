@@ -1,6 +1,6 @@
 import { clearAntPath, processRouteAntPath } from "./antPathLayer.js"
 import { busStopData, refreshStopPositionDirections } from "./busStopsLayer.js"
-import { processRouteStops, processRouteWarnings, relationId } from "./menu.js"
+import { processRouteStops, processRouteWarnings, relationId, stopOrderCheckLost } from "./menu.js"
 import { relationTags } from "./relationTagEditor.js"
 import { deflateCompress, deflateDecompress } from "./utils.js"
 import { followWaySegments, insertStopPositionsIntoWays, stopPositionPlacements } from "./stopPositions.js"
@@ -101,7 +101,8 @@ const onmessage = async (e) => {
     processRouteData(data)
     processRouteAntPath(data)
     processRouteWarnings(data)
-    processRouteStops(data)
+    // with another calculation waiting, this one may be for a stop order since replaced
+    if (!calcBusRouteScheduledArgs) processRouteStops(data)
     // the route just changed, and it is what says which way a stop position faces
     refreshStopPositionDirections()
 
@@ -112,6 +113,7 @@ const onmessage = async (e) => {
 const onclose = async (e) => {
     console.error(e)
     console.log(`Reconnecting in ${reconnectInterval}ms`)
+    if (awaitingResponse) stopOrderCheckLost()
     awaitingResponse = false
 
     setTimeout(() => {

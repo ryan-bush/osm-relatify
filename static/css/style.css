@@ -14,6 +14,7 @@
     --color-red-800: oklch(44.4% 0.177 26.899);
     --color-orange-600: oklch(64.6% 0.222 41.116);
     --color-amber-50: oklch(98.7% 0.022 95.277);
+    --color-amber-100: oklch(96.2% 0.059 95.617);
     --color-amber-200: oklch(92.4% 0.12 95.746);
     --color-amber-300: oklch(87.9% 0.169 91.605);
     --color-amber-400: oklch(82.8% 0.189 84.429);
@@ -1861,6 +1862,21 @@
   }
   .route-summary-drop-after {
     box-shadow: inset 0 -2px 0 var(--color-blue-600);
+  }
+  .route-summary-item-moved {
+    border-radius: 0.25rem;
+    background-color: var(--color-amber-100);
+  }
+  .route-summary-draft {
+    position: sticky;
+    top: 0px;
+    z-index: 10;
+    display: flex;
+    align-items: center;
+    gap: calc(var(--spacing) * 2);
+  }
+  .route-summary-draft > span {
+    margin-right: auto;
   }
   .route-summary-pending {
     opacity: 0.5;

@@ -93,16 +93,24 @@ import {
 import { clearRouteData, requestCalcBusRoute, routeData } from "./waysRoute.js"
 import {
     ROLE_LABELS,
+    applyStopDraft,
+    isSameOrder,
+    isStopOrderDrafted,
     isStopPlanSet,
     moveVisit,
     planFromRoute,
+    rebaseDraft,
     removeVisit,
     resetStopPlan,
     serveAgain,
     setRole,
+    setStopDraft,
     setStopPlan,
+    stopOrderDraft,
     stopPlanPayload,
+    unapplyStopPlan,
     visitId,
+    visitsNotMet,
     visitsOutOfPlace,
 } from "./stopPlan.js"
 
@@ -318,6 +326,7 @@ const hasPendingChanges = () =>
     stopPositionCount() > 0 ||
     tagChangeCount() > 0 ||
     stopMoveCount() > 0 ||
+    isStopOrderDrafted() ||
     stopAreaCount() > 0 ||
     routeMasterChangeCount() > 0 ||
     relationTagsEdited() ||
@@ -910,6 +919,8 @@ const unloadRoute = () => {
     endConversion()
     showConversionSteps()
     resetStopPlan()
+    routeSummary.classList.remove("route-summary-pending")
+    holdUpload()
     clearRouteData()
 }
 
@@ -1257,60 +1268,194 @@ const stopMenu = (role, effectiveRole, repeated, first, last) => {
 // take a couple of seconds; the summary is greyed out until then.
 const applyStopPlan = (plan) => {
     setStopPlan(plan)
+    recheckStopOrder()
+}
+
+const isStopOrderPending = () => routeSummary.classList.contains("route-summary-pending")
+
+const recheckStopOrder = () => {
     routeSummary.classList.add("route-summary-pending")
+    holdUpload()
     requestCalcBusRoute()
 }
 
-const processStopPlanStatus = (data) => {
-    if (!isStopPlanSet()) {
-        routeSummaryPlan.hidden = true
-        routeSummaryPlan.innerHTML = ""
+// The connection dropped before the route came back. The order goes back to not being
+// applied, so it can be applied again rather than waiting on an answer that is not coming.
+export const stopOrderCheckLost = () => {
+    if (!isStopOrderPending()) return
+
+    routeSummary.classList.remove("route-summary-pending")
+    isFreshlyApplied = false
+    unapplyStopPlan()
+    showStopSummary()
+}
+
+const stopNamesOf = (entries, busStops) => {
+    const names = new Map(busStops.map((collection) => [visitId(collection), getBusCollectionName(collection)]))
+    return [...new Set(entries.map((entry) => names.get(entry.id)))].map(escapeHtml).join(", ")
+}
+
+// How the order last applied turned out, or null when none is.
+let planStatus = null
+
+// whether the next route to come back is the first one worked out for the order
+let isFreshlyApplied = false
+
+const checkStopPlan = (data) => {
+    if (!isStopPlanSet()) return null
+
+    const ids = data.busStops.map(visitId)
+    const plan = stopPlanPayload()
+    const fresh = isFreshlyApplied
+    isFreshlyApplied = false
+
+    const outOfPlace = visitsOutOfPlace(plan, ids)
+    if (!outOfPlace.length) return { met: true, message: "The stops are in the order you set." }
+
+    // A stop brings the others on its loop along when it moves, and one served again is listed
+    // wherever the bus next passes it. The order that makes is the one asked for, so it is what
+    // the route keeps to from here on. Later on, only an edit to the route can have changed the
+    // order, and the plan is kept in case that is undone.
+    const notMet = visitsNotMet(plan, ids)
+    if (!notMet.length && fresh) {
+        setStopPlan(planFromRoute(data.busStops))
+        return {
+            met: true,
+            message: plan.some((entry) => entry.moved)
+                ? `What you moved is where you put it. Other stops came along, as the bus passes
+                    them on the same stretch.`
+                : "The extra visit is listed where the bus next serves the stop.",
+        }
+    }
+
+    const names = stopNamesOf(notMet.length ? notMet : outOfPlace, data.busStops)
+    return {
+        met: false,
+        message: `The route's ways only allow the order below. Could not be put in place:
+            <b>${names}</b>.`,
+    }
+}
+
+const showStopPlanStatus = () => {
+    const drafted = isStopOrderDrafted()
+    routeSummaryPlan.hidden = !drafted && planStatus === null
+    routeSummaryPlan.innerHTML = ""
+    if (routeSummaryPlan.hidden) return
+
+    if (drafted) {
+        routeSummaryPlan.className = "alert alert-warning route-summary-draft text-sm py-1 px-2 mb-2"
+        routeSummaryPlan.innerHTML = `
+            <span>Stop order not applied yet</span>
+            <button type="button" class="btn btn-primary btn-sm btn-apply">Apply order</button>
+            <button type="button" class="btn btn-outline-secondary btn-sm btn-cancel">Cancel</button>`
+        routeSummaryPlan.querySelector(".btn-apply").onclick = () => {
+            applyStopDraft()
+            isFreshlyApplied = true
+            planStatus = null
+            showStopPlanStatus()
+            recheckStopOrder()
+        }
+        routeSummaryPlan.querySelector(".btn-cancel").onclick = () => draftStopOrder(null)
         return
     }
 
-    const outOfPlace = visitsOutOfPlace(stopPlanPayload(), data.busStops.map(visitId))
-    const message = outOfPlace
-        ? `${outOfPlace === 1 ? "A stop" : `${outOfPlace} stops`} could not go where you put
-           ${outOfPlace === 1 ? "it" : "them"}: the route's ways only allow the order below.`
-        : "The stops are in the order you set."
-
-    routeSummaryPlan.className = `alert ${outOfPlace ? "alert-warning" : "alert-light"} text-sm py-1 px-2 mb-2`
-    routeSummaryPlan.hidden = false
-    routeSummaryPlan.innerHTML = `${message}
+    routeSummaryPlan.className = `alert ${planStatus.met ? "alert-light" : "alert-warning"} text-sm py-1 px-2 mb-2`
+    routeSummaryPlan.innerHTML = `${planStatus.message}
         <button type="button" class="btn btn-link btn-sm p-0 align-baseline">Reset to the route's order</button>`
     routeSummaryPlan.querySelector("button").onclick = () => {
         resetStopPlan()
-        routeSummary.classList.add("route-summary-pending")
-        requestCalcBusRoute()
+        recheckStopOrder()
     }
+}
+
+const editSubmitText = editSubmitBtn.textContent
+
+// The route still has the old order until the draft is applied and the route has been
+// worked out again, so uploading before then would send another order than the summary shows.
+const holdUpload = () => {
+    const drafted = isStopOrderDrafted()
+    editSubmitBtn.disabled = drafted || isStopOrderPending()
+    editSubmitBtn.textContent = drafted
+        ? "Apply or cancel the stop order first"
+        : isStopOrderPending()
+          ? "Checking the stop order..."
+          : editSubmitText
 }
 
 let draggedIndex = null
 
+// the route the summary was last given, and the visits it lists: the route's, or the draft's
+let summaryData = null
+let summaryEntries = []
+
+const draftStopOrder = (entries) => {
+    const unchanged = entries !== null && isSameOrder(entries, planFromRoute(summaryData.busStops))
+    setStopDraft(unchanged ? null : entries)
+    showStopSummary()
+}
+
 export const processRouteStops = (data) => {
-    routeSummary.innerHTML = ""
+    summaryData = data
     routeSummary.classList.remove("route-summary-pending")
     summarySection.hidden = false
     showSummaryWidth()
 
-    const ids = data.busStops.map(visitId)
+    planStatus = checkStopPlan(data)
+
+    if (isStopOrderDrafted()) draftStopOrder(rebaseDraft(stopOrderDraft(), data.busStops))
+    else showStopSummary()
+}
+
+// What each visit is for. The route has worked that out for its own order; in a draft, the
+// stops at the ends are the ones that change by being there.
+const effectiveRoles = (entries) => {
+    const { busStops, busStopRoles, tags } = summaryData
+    if (!isStopOrderDrafted()) return busStops.map((_, index) => busStopRoles?.[index] ?? "both")
+
+    const last = busStops.length - 1
+    const onRoute = new Map()
+    for (const [index, collection] of busStops.entries()) {
+        const role = index === 0 || index === last ? "both" : (busStopRoles?.[index] ?? "both")
+        onRoute.set(visitId(collection), [...(onRoute.get(visitId(collection)) ?? []), role])
+    }
+
+    return entries.map((entry, index) => {
+        const role = onRoute.get(entry.id)?.shift() ?? "both"
+        if (entry.role !== "auto") return entry.role
+        if (tags?.roundtrip === "yes") return role
+        if (index === 0) return "entry_only"
+        return index === entries.length - 1 ? "exit_only" : role
+    })
+}
+
+const showStopSummary = () => {
+    const data = summaryData
+    routeSummary.innerHTML = ""
+    draggedIndex = null
+
+    const plan = stopOrderDraft() ?? planFromRoute(data.busStops)
+    summaryEntries = plan
+
+    const collections = new Map(data.busStops.map((collection) => [visitId(collection), collection]))
+    const roles = effectiveRoles(plan)
+
+    const ids = plan.map((entry) => entry.id)
     const visitCounts = new Map()
     for (const id of ids) visitCounts.set(id, (visitCounts.get(id) ?? 0) + 1)
 
-    const plan = planFromRoute(data.busStops)
-
-    for (const [index, collection] of data.busStops.entries()) {
+    for (const [index, entry] of plan.entries()) {
+        const collection = collections.get(entry.id)
         const { area, naptan } = stopSummary(collection)
         const isPlatform = collection.platform != null
         const isStop = collection.stop != null
         // not in OSM until upload, so there is nothing to link to yet
         const isNew = isNewStop(collection.platform)
-        const effectiveRole = data.busStopRoles?.[index] ?? "both"
+        const effectiveRole = roles[index]
         const roleBadge = ROLE_BADGES[effectiveRole]
 
         routeSummary.appendChild(
             createElementFromHTML(`
-        <div class="route-summary-item">
+        <div class="route-summary-item${entry.moved ? " route-summary-item-moved" : ""}">
             <span class="stop-drag" title="Drag to move this stop">⠿</span>
             <img class="stop-icon" src="/static/img/bus_stop.webp" alt="Bus stop icon" height="28">
             <div class="stop-name">${styleStopName(getBusCollectionName(collection))}${
@@ -1339,11 +1484,11 @@ export const processRouteStops = (data) => {
                 -->${naptanLetter(naptan)}<!--
                 -->${zoomButton()}<!--
                 -->${stopMenu(
-                    plan[index].role,
+                    entry.role,
                     effectiveRole,
                     visitCounts.get(ids[index]) > 1,
                     index === 0,
-                    index === data.busStops.length - 1,
+                    index === plan.length - 1,
                 )}
             </div>
         </div>`),
@@ -1357,15 +1502,20 @@ export const processRouteStops = (data) => {
         else zoomBtn.remove()
 
         for (const button of item.querySelectorAll(".stop-menu [data-role]"))
-            button.onclick = () => applyStopPlan(setRole(plan, index, button.dataset.role))
+            button.onclick = () => {
+                const changed = setRole(plan, index, button.dataset.role)
+                // what a visit is for cannot fail the way an order can, so there is nothing to hold back
+                if (isStopOrderDrafted()) draftStopOrder(changed)
+                else applyStopPlan(changed)
+            }
 
         for (const button of item.querySelectorAll(".stop-menu [data-action]")) {
             button.onclick = () => {
                 const action = button.dataset.action
-                if (action === "up") applyStopPlan(moveVisit(plan, index, index - 1))
-                else if (action === "down") applyStopPlan(moveVisit(plan, index, index + 1))
-                else if (action === "again") applyStopPlan(serveAgain(plan, index))
-                else if (action === "remove") applyStopPlan(removeVisit(plan, index))
+                if (action === "up") draftStopOrder(moveVisit(plan, index, index - 1))
+                else if (action === "down") draftStopOrder(moveVisit(plan, index, index + 1))
+                else if (action === "again") draftStopOrder(serveAgain(plan, index))
+                else if (action === "remove") draftStopOrder(removeVisit(plan, index))
             }
         }
 
@@ -1400,7 +1550,8 @@ export const processRouteStops = (data) => {
     }
 
     applySummaryChecks()
-    processStopPlanStatus(data)
+    showStopPlanStatus()
+    holdUpload()
 }
 
 const clearDropMarkers = () => {
@@ -1431,7 +1582,7 @@ routeSummary.ondragover = (e) => {
 }
 
 routeSummary.ondrop = (e) => {
-    if (draggedIndex === null || routeData === null) return
+    if (draggedIndex === null) return
     const target = dropTarget(e)
     if (!target) return
 
@@ -1443,7 +1594,7 @@ routeSummary.ondrop = (e) => {
     if (draggedIndex < to) to -= 1
     if (to === draggedIndex) return
 
-    applyStopPlan(moveVisit(planFromRoute(routeData.busStops), draggedIndex, to))
+    draftStopOrder(moveVisit(summaryEntries, draggedIndex, to))
 }
 
 submitUploadBtn.onclick = async () => {

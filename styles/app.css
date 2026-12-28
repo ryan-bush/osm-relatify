@@ -948,6 +948,20 @@
     box-shadow: inset 0 -2px 0 var(--color-blue-600);
   }
 
+  /* moved in an order that has not been applied yet */
+  .route-summary-item-moved {
+    @apply rounded bg-amber-100;
+  }
+
+  /* stays in reach however far down the stops the mapper is */
+  .route-summary-draft {
+    @apply sticky top-0 z-10 flex items-center gap-2;
+  }
+
+  .route-summary-draft > span {
+    @apply mr-auto;
+  }
+
   .route-summary-pending {
     opacity: 0.5;
   }
