@@ -348,3 +348,106 @@ def test_a_round_trip_lists_its_first_stop_once_unless_the_mapper_asks_for_more(
 
 def test_a_route_that_ends_elsewhere_does_not_serve_its_first_stop_again():
     assert _stops_of(_travel_centre_route('return', SERVED_AT_BOTH_ENDS)) == ['Stand', 'Far']
+
+
+# Kirkwall Airport: a one-way loop off the main road, which the route passes on its way out
+# and again on its way back
+AIRPORT_COORDS = {
+    'town': (58.9600, -2.9200),
+    'loop_in': (58.9526, -2.9035),
+    'terminal_near': (58.9536, -2.9030),
+    'terminal_far': (58.9535, -2.9010),
+    'loop_out': (58.9529, -2.9014),
+    'toab': (58.9500, -2.8900),
+    'turn_a': (58.9490, -2.8850),
+    'turn_b': (58.9510, -2.8850),
+}
+AIRPORT_WAYS = {
+    'road_w': ['town', 'loop_in'],
+    'road_mid': ['loop_in', 'loop_out'],
+    'road_e': ['loop_out', 'toab'],
+    'enter': ['loop_in', 'terminal_near'],
+    'terminal': ['terminal_near', 'terminal_far'],
+    'leave': ['terminal_far', 'loop_out'],
+    'turn_1': ['toab', 'turn_a'],
+    'turn_2': ['turn_a', 'turn_b'],
+    'turn_3': ['turn_b', 'toab'],
+}
+AIRPORT_ONCE = [
+    ('road_w', True),
+    ('enter', True),
+    ('terminal', True),
+    ('leave', True),
+    ('road_e', True),
+    ('turn_1', True),
+    ('turn_2', True),
+    ('turn_3', True),
+    ('road_e', False),
+    ('road_mid', False),
+    ('road_w', False),
+]
+
+
+def _follow_airport(plan, driven=AIRPORT_ONCE):
+    ways = _oneway_network(AIRPORT_WAYS, AIRPORT_COORDS)
+    for way_id in ('road_w', 'road_mid', 'road_e'):
+        ways[ElementId(way_id)] = replace(ways[ElementId(way_id)], oneway=False)
+
+    def stop(way_id, stop_id, forward):
+        return ElementId(way_id), [
+            entry._replace(kerb_side_forward=forward)
+            for entry in _bus_map((way_id, _collection(stop_id)))[ElementId(way_id)]
+        ]
+
+    bus_map = dict([stop('terminal', 'Air', True), stop('turn_2', 'Toab', True)])
+    west, east = (_bus_map(('road_w', _collection(i)))[ElementId('road_w')][0] for i in ('Out', 'Back'))
+    bus_map[ElementId('road_w')] = [west._replace(kerb_side_forward=True), east._replace(kerb_side_forward=False)]
+
+    path = tuple(route_module.GraphKey(ElementId(way_id), forward) for way_id, forward in driven)
+    best_path = route_module.BestPath.zero()._replace(path=path)
+    plan = [ElementId(p) for p in plan]
+    result = follow_stop_plan(best_path, build_graph(ways), ways, bus_map, plan)
+
+    _assert_continuous(result.path, ways)
+    visits = route_stop_visits(result.path, bus_map, {stop_id: plan.count(stop_id) for stop_id in plan})
+    return [str(key.way_id) for key in result.path], [str(visit) for visit in visits]
+
+
+def test_a_loop_is_driven_again_where_the_mapper_has_its_stop_served_again():
+    way_ids, visits = _follow_airport(['Out', 'Air', 'Toab', 'Air', 'Back'])
+
+    assert visits == ['Out', 'Air', 'Toab', 'Air', 'Back']
+    # out of the terminal the loop only leads back east, so the main road past it is driven twice
+    assert way_ids[8:] == ['road_e', 'road_mid', 'enter', 'terminal', 'leave', 'road_mid', 'road_w']
+
+
+def test_a_loop_is_driven_instead_of_the_road_beside_it():
+    """Served only on the way back, the airport is added on the way out without a lap: the loop leads on east."""
+    lap_on_the_way_back = [
+        ('road_w', True),
+        ('road_mid', True),
+        *AIRPORT_ONCE[4:10],
+        *AIRPORT_ONCE[1:4],
+        *AIRPORT_ONCE[9:],
+    ]
+    way_ids, visits = _follow_airport(['Out', 'Air', 'Toab', 'Air', 'Back'], lap_on_the_way_back)
+
+    assert visits == ['Out', 'Air', 'Toab', 'Air', 'Back']
+    assert way_ids[:5] == ['road_w', 'enter', 'terminal', 'leave', 'road_e']
+
+
+@pytest.mark.parametrize(
+    'plan',
+    [
+        # nothing in between to come back from
+        ['Out', 'Air', 'Air', 'Toab', 'Back'],
+        # the bus never gets to the airport after its last stop
+        ['Out', 'Air', 'Toab', 'Back', 'Air'],
+        ['Out', 'Air', 'Toab', 'Back'],
+    ],
+)
+def test_a_loop_is_not_driven_again_otherwise(plan):
+    way_ids, visits = _follow_airport(plan)
+
+    assert way_ids == [way_id for way_id, _ in AIRPORT_ONCE]
+    assert visits == ['Out', 'Air', 'Toab', 'Back']
