@@ -6,7 +6,7 @@ from dataclasses import replace
 import pytest
 
 from cython_lib import route as route_module
-from cython_lib.route import build_graph, modified_dfs
+from cython_lib.route import BestPath, BestPathCollection, GraphKey, _with_path, build_graph, modified_dfs
 from models.element_id import ElementId
 from models.fetch_relation import FetchRelationElement
 
@@ -380,3 +380,58 @@ def test_the_search_starts_the_way_the_start_way_can_be_driven(cul_de_sac_chain,
     _search(cul_de_sac_chain)
 
     assert sorted(started, reverse=True) == starts
+
+
+# out of town on one long road, round a loop at the far end of it, and back
+ROUND_TRIP_COORDS = {
+    'stand': (58.9740, -2.9650),
+    'town': (58.9760, -2.9650),
+    'depot': (58.9760, -2.9600),
+    'far': (59.0360, -2.9650),
+    'beach': (59.0400, -2.9600),
+}
+ROUND_TRIP_WAYS = {
+    'start': ['stand', 'town'],
+    'road': ['town', 'far'],
+    'loop_out': ['far', 'beach'],
+    'loop_back': ['beach', 'far'],
+    'end': ['town', 'depot'],
+}
+
+
+def _out_of_time(monkeypatch, valid, unfinished, oneway_road=False):
+    """The route a search gives that runs out of time having found these two."""
+    ways = _oneway_network(ROUND_TRIP_WAYS, ROUND_TRIP_COORDS)
+    ways[ElementId('road')] = replace(ways[ElementId('road')], oneway=oneway_road)
+
+    def found(way_ids):
+        path = tuple(GraphKey(ElementId(way_id), True) for way_id in way_ids)
+        return _with_path(BestPath.zero(), path, ways, {}) if path else BestPath.zero()
+
+    def runs_out(_graph, _ways, _end_way, _bus_map, stack, _best_path, **_kwargs):
+        return list(stack), BestPathCollection(invalid=found(unfinished), valid=found(valid))
+
+    monkeypatch.setattr(route_module, 'modified_dfs_worker', runs_out)
+    monkeypatch.setattr(route_module, 'MAX_SEARCH_TIME', 0)
+
+    path = _search_between(ways, ElementId('start'), ElementId('end')).path
+    _assert_continuous(path, ways)
+    return [str(key.way_id) for key in path]
+
+
+@pytest.mark.parametrize('valid', [['start', 'end'], []])
+def test_a_search_out_of_time_finishes_the_route_that_got_furthest(monkeypatch, valid):
+    """The Orkney 8S came back as the Kirkwall end of it, with the rest of the route found but not finished."""
+    unfinished = ['start', 'road', 'loop_out', 'loop_back']
+
+    assert _out_of_time(monkeypatch, valid, unfinished) == [*unfinished, 'road', 'end']
+
+
+def test_a_search_out_of_time_keeps_the_finished_route_if_the_other_cannot_reach_the_end(monkeypatch):
+    unfinished = ['start', 'road', 'loop_out', 'loop_back']
+
+    assert _out_of_time(monkeypatch, ['start', 'end'], unfinished, oneway_road=True) == ['start', 'end']
+
+
+def test_a_search_out_of_time_keeps_the_finished_route_if_it_is_the_better_one(monkeypatch):
+    assert _out_of_time(monkeypatch, ['start', 'end'], ['start']) == ['start', 'end']
