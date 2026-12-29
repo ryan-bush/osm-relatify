@@ -639,7 +639,7 @@ async def modified_dfs(
                     best_path = best_path.merge(best_path_slice, ways)
 
             print(f'[⏱️] Route search hit its {MAX_SEARCH_TIME}s budget, returning the best route found so far')
-            break
+            return _best_when_out_of_time(best_path, graph, ways, end_way, id_sorted_bus_map)
 
         stack_slices_len_target = n_processes - len(tasks)
         stack_slice_size_target, remainder = divmod(len(stack), stack_slices_len_target)
@@ -781,6 +781,7 @@ def _shortest_drives(
     start: GraphKey,
     edges,
     ways: dict[ElementId, FetchRelationElement],
+    max_length: cython.double = MAX_DETOUR_LENGTH,
 ) -> tuple[dict[GraphKey, float], dict[GraphKey, GraphKey]]:
     """Distances from start over way entries, each charged the length of its way, and the step back towards start."""
     distances: dict[GraphKey, float] = {start: 0.0}
@@ -795,7 +796,7 @@ def _shortest_drives(
 
         for neighbor in edges(key):
             neighbor_distance = distance + ways[neighbor.way_id].length
-            if neighbor_distance > MAX_DETOUR_LENGTH:
+            if neighbor_distance > max_length:
                 continue
             if neighbor in distances and distances[neighbor] <= neighbor_distance:
                 continue
@@ -928,6 +929,63 @@ def insert_skipped_detours(
         return best_path
 
     return _with_path(best_path, path, ways, id_sorted_bus_map)
+
+
+def drive_to_end(
+    best_path: BestPath,
+    graph: dict[GraphKey, GraphValue],
+    ways: dict[ElementId, FetchRelationElement],
+    end_way: ElementId,
+    id_sorted_bus_map: dict[ElementId, list[SortedBusEntry]],
+) -> BestPath | None:
+    """The route driven on to the end way by the shortest drive there, or None if it cannot get there."""
+    if not best_path.path or best_path.path[-1].way_id == end_way:
+        return None
+
+    def successors(key: GraphKey) -> tuple[GraphKey, ...]:
+        return graph[key._replace(is_start=not key.is_start)].connected_to
+
+    last = best_path.path[-1]
+    distances, steps_back = _shortest_drives(last, successors, ways, float('inf'))
+    ends = [key for key in (GraphKey(end_way, BOOL_START), GraphKey(end_way, BOOL_END)) if key in distances]
+    if not ends:
+        return None
+
+    key = min(ends, key=distances.__getitem__)
+    drive = []
+    while key != last:
+        drive.append(key)
+        key = steps_back[key]
+
+    return _with_path(best_path, (*best_path.path, *reversed(drive)), ways, id_sorted_bus_map)
+
+
+def _best_when_out_of_time(
+    best_path: BestPathCollection,
+    graph: dict[GraphKey, GraphValue],
+    ways: dict[ElementId, FetchRelationElement],
+    end_way: ElementId,
+    id_sorted_bus_map: dict[ElementId, list[SortedBusEntry]],
+) -> BestPath:
+    """The best route a search stopped by its time budget can offer.
+
+    Only routes that reach the end way count as valid, and on a round trip the ones found
+    first can turn back long before the far end: on the Orkney 8S, the search had a route
+    round all 83 km of it, not yet back at the hospital, and returned one of 58 km that was.
+    So the best unfinished route is driven on to the end way, and is used if it is better
+    than the best finished one once both have had their skipped ways put in.
+    """
+    finished = drive_to_end(best_path.invalid, graph, ways, end_way, id_sorted_bus_map)
+    if finished is None:
+        return best_path.valid if best_path.valid.path else best_path.invalid
+    if not best_path.valid.path:
+        return finished
+
+    def refined(path: BestPath) -> BestPath:
+        path = insert_skipped_detours(path, graph, ways, id_sorted_bus_map)
+        return drop_redundant_loops(path, graph, ways, id_sorted_bus_map)
+
+    return refined(best_path.valid).select_best(refined(finished))
 
 
 def route_stop_visits(
@@ -1069,11 +1127,28 @@ def visits_to_add(plan: Sequence[ElementId], visits: Sequence[ElementId]) -> lis
     return [stop_id for stop_id, times in asked.items() if times > 1 and times > visits.count(stop_id) > 0]
 
 
-def _is_one_visit_more(visits: Sequence[ElementId], more: Sequence[ElementId], stop_id: ElementId) -> bool:
-    """Whether more is visits with stop_id once more, and every other stop still in its place."""
-    return len(more) == len(visits) + 1 and any(
-        visit == stop_id and [*more[:i], *more[i + 1 :]] == list(visits) for i, visit in enumerate(more)
-    )
+def _visits_added(
+    visits: Sequence[ElementId],
+    more: Sequence[ElementId],
+    to_add: Collection[ElementId],
+) -> list[ElementId]:
+    """The visits more makes on top of visits, or none if it changes anything else.
+
+    A loop brings all of its stops with it, so there can be several, but each has to be a
+    stop still to add, and every other visit still in its place.
+    """
+    added: list[ElementId] = []
+    matched = 0
+
+    for visit in more:
+        if matched < len(visits) and visits[matched] == visit:
+            matched += 1
+        elif visit in to_add:
+            added.append(visit)
+        else:
+            return []
+
+    return added if matched == len(visits) else []
 
 
 # The most main road a detour back to a stop can be driven instead of.
@@ -1161,7 +1236,11 @@ def follow_stop_plan(
     current = cost_of(path)
 
     def with_visit_added(path: tuple[GraphKey, ...]) -> tuple[tuple[int, int], tuple[GraphKey, ...]] | None:
-        """The path sent back to a stop where the plan has it again, by the shortest way there is, and its cost."""
+        """The path sent back to a stop where the plan has it again, by the shortest way there is, and its cost.
+
+        The detour can serve other stops the plan has again. One that has them all where the
+        plan does comes first, however much longer it is than one that only has some.
+        """
         visits = planned_stop_visits(path, ways, id_sorted_bus_map, repeats)
         to_add = visits_to_add(plan, visits)
         if not to_add:
@@ -1169,6 +1248,7 @@ def follow_stop_plan(
 
         cost = cost_of(path)
         rejoin_by = _rejoin_by(path, ways, id_sorted_bus_map)
+        partly: tuple[tuple[int, int], tuple[GraphKey, ...]] | None = None
 
         for stop_id in to_add:
             places = [
@@ -1179,16 +1259,21 @@ def follow_stop_plan(
             ]
             for _, start, end, leave, rejoin, entry in sorted(places, key=lambda place: place[0]):
                 if time.monotonic() >= deadline:
-                    return None
+                    return partly
                 candidate = (*path[: start + 1], *finder.detour(entry, leave, rejoin), *path[end + 1 :])
                 candidate_visits = planned_stop_visits(candidate, ways, id_sorted_bus_map, repeats)
-                if not _is_one_visit_more(visits, candidate_visits, stop_id):
+                added = _visits_added(visits, candidate_visits, to_add)
+                if not added:
                     continue
                 candidate_cost = cost_of(candidate)
-                if candidate_cost[0] <= cost[0] and candidate_cost[1] < cost[1]:
+                if candidate_cost[0] > cost[0] or candidate_cost[1] >= cost[1]:
+                    continue
+                if candidate_cost[1] == cost[1] - len(added):
                     return candidate_cost, candidate
+                if partly is None or candidate_cost < partly[0]:
+                    partly = candidate_cost, candidate
 
-        return None
+        return partly
 
     finder = DetourFinder(graph, ways)
 

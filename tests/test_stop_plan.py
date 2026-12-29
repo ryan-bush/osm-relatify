@@ -388,7 +388,7 @@ AIRPORT_ONCE = [
 ]
 
 
-def _follow_airport(plan, driven=AIRPORT_ONCE):
+def _follow_airport(plan, driven=AIRPORT_ONCE, loop_stops=(('terminal', 'Air'),)):
     ways = _oneway_network(AIRPORT_WAYS, AIRPORT_COORDS)
     for way_id in ('road_w', 'road_mid', 'road_e'):
         ways[ElementId(way_id)] = replace(ways[ElementId(way_id)], oneway=False)
@@ -399,7 +399,7 @@ def _follow_airport(plan, driven=AIRPORT_ONCE):
             for entry in _bus_map((way_id, _collection(stop_id)))[ElementId(way_id)]
         ]
 
-    bus_map = dict([stop('terminal', 'Air', True), stop('turn_2', 'Toab', True)])
+    bus_map = dict([*(stop(way_id, stop_id, True) for way_id, stop_id in loop_stops), stop('turn_2', 'Toab', True)])
     west, east = (_bus_map(('road_w', _collection(i)))[ElementId('road_w')][0] for i in ('Out', 'Back'))
     bus_map[ElementId('road_w')] = [west._replace(kerb_side_forward=True), east._replace(kerb_side_forward=False)]
 
@@ -434,6 +434,26 @@ def test_a_loop_is_driven_instead_of_the_road_beside_it():
 
     assert visits == ['Out', 'Air', 'Toab', 'Air', 'Back']
     assert way_ids[:5] == ['road_w', 'enter', 'terminal', 'leave', 'road_e']
+
+
+# the two stops on the loop round Kirkwall Travel Centre, which the 8S serves on its way out and back
+LOOP_OF_TWO = (('terminal', 'Air'), ('leave', 'Bay'))
+
+
+@pytest.mark.parametrize(
+    ('again', 'served'),
+    [
+        (['Air', 'Bay'], ['Air', 'Bay']),
+        (['Bay'], ['Bay']),
+        # the loop only runs one way, so this is as near as it gets
+        (['Bay', 'Air'], ['Air', 'Bay']),
+    ],
+)
+def test_a_loop_driven_again_serves_each_stop_on_it_the_mapper_has_again(again, served):
+    way_ids, visits = _follow_airport(['Out', 'Air', 'Bay', 'Toab', *again, 'Back'], loop_stops=LOOP_OF_TWO)
+
+    assert visits == ['Out', 'Air', 'Bay', 'Toab', *served, 'Back']
+    assert way_ids[8:] == ['road_e', 'road_mid', 'enter', 'terminal', 'leave', 'road_mid', 'road_w']
 
 
 @pytest.mark.parametrize(
