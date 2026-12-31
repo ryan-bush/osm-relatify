@@ -205,3 +205,89 @@ test("a required tag with another value is only replaced when it is forced", asy
     assert.deepEqual(restoreRequiredTags({ highway: "platform" }, required).tags, { highway: "platform", bus: "yes" })
     assert.deepEqual(restoreRequiredTags({ highway: "platform" }, required, true).tags, required)
 })
+
+test("a locked tag the route has no value for is refused, and the others are kept", async () => {
+    const { checkLockedTags } = await import("../../static/js/tagEntries.js")
+
+    const { tags, restored, refused } = checkLockedTags(
+        { ref: "44", route: "tram", "public_transport:version": "2" },
+        ["type", "route", "public_transport:version"],
+        { type: "route", route: "bus" },
+    )
+
+    assert.deepEqual(tags, { ref: "44", type: "route", route: "bus" })
+    assert.deepEqual(restored, { type: "route", route: "bus" })
+    assert.deepEqual(refused, ["public_transport:version"])
+})
+
+// The editor reads its elements from the page as it loads, so it is given stand-ins that
+// do no more than hold what is put in them.
+const element = () => {
+    const children = new Map()
+    const buttons = []
+    return {
+        value: "",
+        listeners: {},
+        classList: { add() {}, remove() {}, toggle() {}, contains: () => false },
+        style: { setProperty() {} },
+        dataset: {},
+        setAttribute() {},
+        append() {},
+        appendChild() {},
+        after() {},
+        focus() {},
+        replaceChildren() {},
+        addEventListener(type, listener) {
+            this.listeners[type] = listener
+        },
+        querySelector(selector) {
+            if (!children.has(selector)) children.set(selector, element())
+            return children.get(selector)
+        },
+        querySelectorAll() {
+            if (!buttons.length) buttons.push(element(), element())
+            return buttons
+        },
+    }
+}
+
+for (const loadedVersion of [undefined, "1"]) {
+    for (const pasted of ["ref=44\npublic_transport:version=2", "ref=44"]) {
+        test(`converting from version ${loadedVersion}, pasting ${JSON.stringify(pasted)} keeps version 2`, async (t) => {
+            const elements = new Map()
+            const { document: documentBefore, CSS: cssBefore } = globalThis
+            t.after(() => {
+                globalThis.document = documentBefore
+                globalThis.CSS = cssBefore
+            })
+            globalThis.CSS = { supports: () => false }
+            globalThis.document = {
+                createElement: element,
+                querySelector: () => null,
+                getElementById: (id) => {
+                    if (!elements.has(id)) elements.set(id, element())
+                    return elements.get(id)
+                },
+            }
+
+            // the same instance the editor imports
+            const { startConversion, endConversion } = await import("../../static/js/ptv2Conversion.js")
+            t.after(endConversion)
+            const editor = await import(`../../static/js/relationTagEditor.js?${loadedVersion}${pasted.length}`)
+
+            const loaded = { type: "route", route: "bus", ref: "44" }
+            if (loadedVersion) loaded["public_transport:version"] = loadedVersion
+            editor.processRelationTags({ tags: loaded })
+            startConversion({ members: [] })
+            editor.setRelationTag("public_transport:version", "2")
+
+            elements.get("edit-tags-mode").querySelectorAll("button")[1].onclick()
+            const textarea = elements.get("edit-tags-text").querySelector("textarea")
+            textarea.value = pasted
+            textarea.listeners.input()
+
+            assert.equal(editor.relationTags["public_transport:version"], "2")
+            assert.equal(editor.relationTagsOriginal["public_transport:version"], loadedVersion)
+        })
+    }
+}
