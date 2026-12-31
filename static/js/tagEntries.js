@@ -86,3 +86,21 @@ export function restoreRequiredTags(tags, required, forced = false) {
 
     return { tags: { ...tags, ...restored }, restored }
 }
+
+// Holds the locked keys to the values in `expected`. One it has no value for cannot be set
+// here, as the upload would refuse it, and is taken out; `refused` lists those.
+export function checkLockedTags(tags, lockedKeys, expected) {
+    const required = {}
+    const allowed = { ...tags }
+    const refused = []
+
+    for (const key of lockedKeys) {
+        if (expected[key]) required[key] = expected[key]
+        else if (key in allowed) {
+            delete allowed[key]
+            refused.push(key)
+        }
+    }
+
+    return { ...restoreRequiredTags(allowed, required, true), refused }
+}

@@ -2,8 +2,9 @@
 // of the application reads its tags from; createTagEditor() itself knows nothing about
 // routes, so anything else edited alongside can have an editor of its own.
 
+import { isConverting } from "./ptv2Conversion.js"
 import { createTagEditor } from "./tagEditor.js"
-import { restoreRequiredTags } from "./tagEntries.js"
+import { checkLockedTags } from "./tagEntries.js"
 import { createTagText } from "./tagText.js"
 
 // tags exactly as loaded from OSM - the baseline the edits are diffed against server-side
@@ -70,23 +71,13 @@ const editor = createTagEditor({
     onRecalcNeeded: () => onRecalcNeeded(),
 })
 
-// The locked tags are the ones a route cannot do without, and are kept as they were loaded.
-const checkRouteTags = (tags) => {
-    const required = {}
-    const allowed = { ...tags }
-    const refused = []
-
-    for (const key of LOCKED_KEYS) {
-        if (relationTagsOriginal?.[key]) required[key] = relationTagsOriginal[key]
-        // the upload refuses one the route did not have
-        else if (key in allowed) {
-            delete allowed[key]
-            refused.push(key)
-        }
-    }
-
-    return { ...restoreRequiredTags(allowed, required, true), refused }
-}
+// The locked tags are the ones a route cannot do without, and are kept as they were loaded,
+// but for the version tag of a route being converted.
+const checkRouteTags = (tags) =>
+    checkLockedTags(tags, LOCKED_KEYS, {
+        ...relationTagsOriginal,
+        ...(isConverting() && { "public_transport:version": "2" }),
+    })
 
 const tagText = createTagText({
     switcher: document.getElementById("edit-tags-mode"),
