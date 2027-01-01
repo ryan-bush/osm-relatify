@@ -22,7 +22,7 @@ export function clearStopPanel() {
 // `key` names the stop, so a redraw of the same one keeps the sidebar where it was.
 // `parts` are the collapsible blocks, each { id, title, badge, content }; `actions` the
 // buttons along the bottom, each { label, title, onClick, primary, pressed }.
-export function showStopPanel({ key, title, meta, onClose, parts, actions }) {
+export function showStopPanel({ key, title, meta, onClose, notice = null, parts, actions }) {
     const newStop = key !== shownKey
     shownKey = key
     const scroll = sidebar.scrollTop
@@ -55,6 +55,8 @@ export function showStopPanel({ key, title, meta, onClose, parts, actions }) {
     header.append(heading, close)
 
     const children = [header]
+    // above the parts, as any of those can be folded away
+    if (notice) children.push(notice)
 
     for (const part of parts) {
         const details = document.createElement("details")

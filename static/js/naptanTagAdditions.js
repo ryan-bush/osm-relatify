@@ -107,6 +107,45 @@ export function addPlatformFill(stop, tags) {
 
 export const removePlatformFill = (stop) => platformFills.delete(additionKey(stop))
 
+// What a stop with no pole or sign should say. Mirrors POLELESS_TAGS in naptan_tags.py,
+// which lets each key write this value and no other. A new stop is given these with the
+// rest of its NaPTAN tags; for one already in OSM the mapper is asked.
+export const POLELESS_TAGS = { physically_present: "no", flag: "no" }
+
+// the NaPTAN stop types with no pole, and what each is called
+const POLELESS_TYPES = { CUS: "unmarked", HAR: "hail-and-ride" }
+
+const polelessFills = new Map()
+
+// The NaPTAN stop type of a stop that has no pole, as { code, label }, or null. NaPTAN's
+// own value comes before the stop's, unless the mapper chose to keep what OSM says.
+export function polelessType(stop, suggestion) {
+    const key = "naptan:BusStopType"
+    const differing = suggestion?.differing?.[key]
+    const kept = differing && getDecision(stop, key, differing) === "osm"
+    const code = ((!kept && differing) || suggestion?.tags?.[key] || stop.tags?.[key] || "").trim()
+    return Object.hasOwn(POLELESS_TYPES, code) ? { code: code, label: POLELESS_TYPES[code] } : null
+}
+
+// The poleless tags the stop has no value for, or null when it needs none. One said to
+// have a flag, or to be there, was seen by someone, so neither is offered for it.
+export function missingPolelessTags(stop) {
+    const tags = editedTags(stop)
+    const entries = Object.entries(POLELESS_TAGS)
+    if (entries.some(([key, value]) => !["", value].includes((tags[key] ?? "").trim()))) return null
+
+    const missing = Object.fromEntries(entries.filter(([key]) => !(tags[key] ?? "").trim()))
+    return Object.keys(missing).length ? missing : null
+}
+
+export const getPolelessFill = (stop) => polelessFills.get(additionKey(stop))
+
+export function addPolelessFill(stop, tags) {
+    polelessFills.set(additionKey(stop), { type: stop.type, id: Number.parseInt(stop.id, 10), tags: tags })
+}
+
+export const removePolelessFill = (stop) => polelessFills.delete(additionKey(stop))
+
 // stops with any tag change to write: a fill, an accepted replacement or a hand edit
 export const tagChangeCount = () => tagAdditionsPayload().length
 
@@ -176,6 +215,7 @@ export function setNaptanLink(stop, record) {
     links.set(additionKey(stop), record)
     // fills and answers were about the record it was linked to before
     removeTagAddition(stop)
+    removePolelessFill(stop)
     clearDecisions(stop)
 }
 
@@ -250,6 +290,7 @@ export function clearTagAdditions() {
     links.clear()
     edits.clear()
     platformFills.clear()
+    polelessFills.clear()
 }
 
 // Fills and accepted replacements for the same stop travel together, as one change to
@@ -283,8 +324,8 @@ export function tagAdditionsPayload() {
         byStop.set(key, stop)
     }
 
-    // neither NaPTAN's nor typed, and only ever a key the stop has none of
-    for (const fill of platformFills.values()) {
+    // never typed, and only ever a key the stop has none of
+    for (const fill of [...platformFills.values(), ...polelessFills.values()]) {
         const key = `${fill.type},${fill.id}`
         const stop = byStop.get(key) ?? {
             type: fill.type,

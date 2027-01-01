@@ -159,6 +159,18 @@
       "description": "Filled in on a stop matched to NaPTAN, in Great Britain only."
     },
     {
+      "key": "physically_present",
+      "value": "no",
+      "object_types": ["node", "way"],
+      "description": "Set on new stops, and suggested for existing ones, that NaPTAN lists as unmarked or hail-and-ride, in Great Britain only."
+    },
+    {
+      "key": "flag",
+      "value": "no",
+      "object_types": ["node", "way"],
+      "description": "Set on new stops, and suggested for existing ones, that NaPTAN lists as unmarked or hail-and-ride, in Great Britain only."
+    },
+    {
       "key": "roundtrip",
       "value": "yes",
       "object_types": ["relation"]

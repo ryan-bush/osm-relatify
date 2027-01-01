@@ -63,6 +63,14 @@ def test_an_unmarked_stop_is_offered_its_stop_type():
     assert missing_tags({}, {'naptan:BusStopType': 'CUS'}) == {'naptan:BusStopType': 'CUS'}
 
 
+POLELESS = {'physically_present': 'no', 'flag': 'no'}
+
+
+def test_poleless_tags_are_not_among_those_offered_together():
+    assert missing_tags({}, POLELESS) == {}
+    assert differing_tags({'flag': 'yes'}, POLELESS) == {}
+
+
 # about 25 m apart, either side of a road
 NORTH_SIDE = (57.14120, -2.11750)
 SOUTH_SIDE = (57.14098, -2.11750)
@@ -430,6 +438,10 @@ class TestWritableKeys:
 
     def test_other_keys_cannot_be_written(self):
         assert self._addition({'highway': 'no'}).writable_keys() == set()
+
+    def test_a_poleless_stop_can_only_be_marked_as_such(self):
+        assert self._addition(POLELESS).writable_keys() == set(POLELESS)
+        assert self._addition({'physically_present': 'yes', 'flag': 'yes'}).writable_keys() == set()
 
     def test_name_can_be_written_as_an_accepted_replacement(self):
         addition = self._addition({'name': 'High Street'}, {'name': 'High St'})
