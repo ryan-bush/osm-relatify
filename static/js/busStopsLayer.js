@@ -2,6 +2,7 @@ import {
     buildEditStopForm,
     buildNaptanDifferencesForm,
     buildNaptanLink,
+    buildPolelessNotice,
     buildStopAreaForm,
     buildStopPositionForm,
     buildNewStopForm,
@@ -24,20 +25,25 @@ import { isImageryActive, map, openInOpenStreetMap, showImageryAt } from "./map.
 import { showMessage } from "./messageBox.js"
 import {
     addPlatformFill,
+    addPolelessFill,
     addTagAddition,
     clearTagAdditions,
     editedTags,
     getDecision,
     getNaptanLink,
     getPlatformFill,
+    getPolelessFill,
     getStopEdit,
     getTagAddition,
     hasUndecided,
     missingPlatformTags,
+    missingPolelessTags,
     PLATFORM_TAGS,
     naptanComparison,
     naptanLinks,
+    polelessType,
     removePlatformFill,
+    removePolelessFill,
     removeStopEdit,
     removeTagAddition,
     setDecision,
@@ -391,7 +397,11 @@ function addBusStopToLayer(i, stop, name, role) {
         : move
           ? "<br><small>Will be moved here</small>"
           : ""
-    const tooltip = name + naptanNote + platformNote + moveNote
+    const poleless = role === "platform" ? polelessOffer(stop) : null
+    const polelessNote = poleless
+        ? `<br><small>${poleless.added ? "Will be tagged" : "Missing"} ${escapeHtml(tagList(poleless.tags))}</small>`
+        : ""
+    const tooltip = name + naptanNote + platformNote + polelessNote + moveNote
 
     const newStopPosition = busStopData[i].stop && isNewStop(busStopData[i].stop) ? busStopData[i].stop : null
     const signature = JSON.stringify([
@@ -569,6 +579,8 @@ function editStopForm(collection) {
         },
         onSave: (tags, alsoRename) => {
             setStopEdit(platform, tags)
+            // typed as having a pole after all, so it is not also to be tagged without one
+            if (getPolelessFill(platform) && !missingPolelessTags(platform)) removePolelessFill(platform)
             // worked out afresh each time, so a rename queued by an earlier save
             // does not outlive the name it was following
             unfollowRename(collection)
@@ -865,6 +877,35 @@ function platformTagsAction(stop) {
             onTagAdditionsChanged()
         },
     }
+}
+
+// What a stop already in OSM lacks of the tags saying it has no pole, when NaPTAN lists it
+// as a kind that has none, or what is already queued for it. Null when neither.
+function polelessOffer(stop) {
+    if (!platformTagsWanted(stop)) return null
+
+    const type = polelessType(stop, naptanTagSuggestions.get(stopKey(stop)))
+    const fill = getPolelessFill(stop)
+    const tags = fill?.tags ?? (type && missingPolelessTags(stop))
+    return tags ? { type: type, tags: tags, added: Boolean(fill) } : null
+}
+
+// Only a suggestion: nothing is held up by leaving it alone.
+function polelessNotice(stop) {
+    const offer = polelessOffer(stop)
+    if (!offer) return null
+
+    return buildPolelessNotice({
+        ...offer,
+        onAdd: () => {
+            addPolelessFill(stop, offer.tags)
+            onTagAdditionsChanged()
+        },
+        onRemove: () => {
+            removePolelessFill(stop)
+            onTagAdditionsChanged()
+        },
+    })
 }
 
 // Where the stop position goes, or null when the user did not ask for one or no route
@@ -1344,6 +1385,7 @@ function refreshStopPanel() {
             ...(platform && getStopMove(platform) ? ["moved"] : []),
         ].join(" · "),
         onClose: deselectStop,
+        notice: platform ? polelessNotice(platform) : null,
         parts: parts,
         actions: actions,
     })

@@ -23,7 +23,7 @@ from models.download_history import DownloadHistory
 from models.fetch_relation import FetchRelationBusStopCollection
 from models.naptan_stop import NaptanStop, NaptanTagSuggestion
 from naptan_dismissals import DISMISSALS, drop_dismissed_names
-from naptan_tags import differing_tags, indicator_letter, missing_tags, stop_letter
+from naptan_tags import POLELESS_TAGS, differing_tags, indicator_letter, missing_tags, stop_letter
 from osgb import grid_to_lat_lng
 from overpass import optimize_cells_and_get_bbs
 from utils import HTTP, normalize_name
@@ -58,7 +58,7 @@ _TAG_COLUMNS = (
 
 # bumped whenever what the database stores changes, so an older one is rebuilt on start
 # rather than serving stale tags until the next daily refresh
-DATA_VERSION = 8
+DATA_VERSION = 9
 
 # a platform nearer than this to its stop position, or to the road, could be standing at
 # either kerb
@@ -113,6 +113,8 @@ def parse_row(row: dict[str, str]) -> NaptanStop | None:
     if naptan_code := row['NaptanCode'].strip():
         tags['ref'] = naptan_code
 
+    if row['BusStopType'] in _POLELESS_BUS_STOP_TYPES:
+        tags.update(POLELESS_TAGS)
 
     # taken from NaPTAN rather than surveyed; a mapper removes it after checking the stop
     tags['naptan:verified'] = 'no'

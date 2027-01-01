@@ -60,6 +60,12 @@ NAPTAN_KEYS = (
 PLATFORM_TAGS = {'highway': 'bus_stop', 'public_transport': 'platform', 'bus': 'yes'}
 
 
+# What a stop NaPTAN says has no pole or sign is given. Put on a new stop along with the
+# rest of its tags; for one already in OSM the mapper is asked separately, as NaPTAN is
+# occasionally wrong, so these are not among the NAPTAN_KEYS offered together.
+POLELESS_TAGS = {'physically_present': 'no', 'flag': 'no'}
+
+
 # The keys written in words, whose capitals are a matter of style rather than fact:
 # NaPTAN has "Police Hq" where the sign says "Police HQ". A code is left as it is.
 _CASE_INSENSITIVE_KEYS = {
@@ -136,13 +142,14 @@ class StopTagAddition(BaseModel):
         What the mapper typed is theirs to decide, whatever the key: they are the
         authority on what the sign says and what is standing at the stop. What NaPTAN
         offers is narrower: the NaPTAN keys, either filled in where the stop has none or
-        as a replacement the mapper accepted. Narrower still is making up a bus stop's
-        platform tags, each of which may write one value and nothing else.
+        as a replacement the mapper accepted. Narrower still are a bus stop's platform
+        tags and those of a stop with no pole, each of which may write one value and
+        nothing else.
         """
         result = set()
 
         for key, value in self.tags.items():
-            if key in self.byHand or key in NAPTAN_KEYS or PLATFORM_TAGS.get(key) == value:
+            if key in self.byHand or key in NAPTAN_KEYS or value in {PLATFORM_TAGS.get(key), POLELESS_TAGS.get(key)}:
                 result.add(key)
 
         return result

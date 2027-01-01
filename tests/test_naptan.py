@@ -169,10 +169,16 @@ def test_stop_without_a_pole_is_kept_and_tagged_as_such(bus_stop_type):
 
     assert tags['naptan:BusStopType'] == bus_stop_type
     assert tags['name'] == 'Union Grove'
+    assert tags['physically_present'] == 'no'
+    assert tags['flag'] == 'no'
 
 
 def test_marked_stop_is_given_its_stop_type_too():
-    assert parse_row(_row()).tags['naptan:BusStopType'] == 'MKD'
+    tags = parse_row(_row()).tags
+
+    assert tags['naptan:BusStopType'] == 'MKD'
+    assert 'physically_present' not in tags
+    assert 'flag' not in tags
 
 
 @pytest.mark.parametrize('stop_type', ['BCS', 'BCQ'])

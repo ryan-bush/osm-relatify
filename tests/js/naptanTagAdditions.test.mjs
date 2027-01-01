@@ -215,3 +215,54 @@ test("the extra NaPTAN fields are suggested as the viewer suggests them", async 
     assert.deepEqual(result.tags, { "naptan:ShortCommonName": "Union Gv", "naptan:AdministrativeAreaRef": "111" })
     assert.deepEqual(result.differing, { "naptan:BusStopType": "CUS" })
 })
+
+const POLELESS = { physically_present: "no", flag: "no" }
+
+test("poleless tags are kept out of the NaPTAN fill", async () => {
+    const { naptanComparison } = await import("../../static/js/naptanTagAdditions.js")
+
+    assert.deepEqual(naptanComparison({}, POLELESS), { tags: {}, differing: {} })
+})
+
+test("poleless tags are only offered where no mapper found a pole", async () => {
+    const { missingPolelessTags } = await import("../../static/js/naptanTagAdditions.js")
+    const missing = (tags) => missingPolelessTags({ type: "node", id: "90", tags })
+
+    assert.deepEqual(missing({}), POLELESS)
+    assert.deepEqual(missing({ flag: "no" }), { physically_present: "no" })
+    assert.equal(missing(POLELESS), null)
+    assert.equal(missing({ flag: "yes" }), null)
+    assert.equal(missing({ physically_present: "yes" }), null)
+})
+
+test("the stop type is NaPTAN's unless the mapper kept OSM's", async () => {
+    const m = await import("../../static/js/naptanTagAdditions.js")
+    m.clearTagAdditions()
+    const key = "naptan:BusStopType"
+    const stop = { type: "node", id: "91", tags: { [key]: "MKD" } }
+
+    assert.equal(m.polelessType(stop, undefined), null)
+    assert.equal(m.polelessType({ ...stop, tags: { [key]: "CUS" } }, undefined).label, "unmarked")
+    assert.equal(m.polelessType({ ...stop, tags: {} }, { tags: { [key]: "HAR" } }).label, "hail-and-ride")
+    assert.equal(m.polelessType(stop, { differing: { [key]: "CUS" } }).code, "CUS")
+
+    m.setDecision(stop, key, "CUS", "osm")
+    assert.equal(m.polelessType(stop, { differing: { [key]: "CUS" } }), null)
+})
+
+test("a poleless fill is uploaded as NaPTAN's, and a typed value wins over it", async () => {
+    const m = await import("../../static/js/naptanTagAdditions.js")
+    m.clearTagAdditions()
+    const stop = { type: "node", id: "92", tags: {} }
+
+    m.addPolelessFill(stop, POLELESS)
+    assert.deepEqual(m.tagAdditionsPayload(), [{ type: "node", id: 92, tags: POLELESS, expected: {}, byHand: [] }])
+    assert.deepEqual(m.tagChangeCounts(), { edited: 0, naptan: 1, platform: 0 })
+
+    m.setStopEdit(stop, { flag: "yes" })
+    assert.equal(m.missingPolelessTags(stop), null)
+    assert.equal(m.tagAdditionsPayload()[0].tags.flag, "yes")
+
+    m.clearTagAdditions()
+    assert.deepEqual(m.tagAdditionsPayload(), [])
+})

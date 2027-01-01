@@ -349,6 +349,33 @@ export function buildTagFillForm({ title, text, tags, added, addLabel = "Add tag
     return content
 }
 
+// Warns that NaPTAN lists a stop as a kind with no pole or sign, and offers the tags that
+// say so. `type` is { code, label }, or null once the record it came from is unlinked.
+export function buildPolelessNotice({ type, tags, added, onAdd, onRemove }) {
+    const content = document.createElement("div")
+    content.className = `alert ${added ? "alert-light" : "alert-warning"} text-sm py-2 px-2 mb-2`
+
+    const list = Object.entries(tags)
+        .map(([key, value]) => `${key}=${value}`)
+        .join(" and ")
+
+    const text = document.createElement("div")
+    text.className = "mb-2"
+    text.textContent = added
+        ? `${list} will be added on upload.`
+        : `NaPTAN lists this as ${type.label === "unmarked" ? "an" : "a"} ${type.label} stop (${type.code}), ` +
+          `which rarely has a pole or sign on the ground. Unless you know it has one, consider adding ${list}.`
+
+    const button = document.createElement("button")
+    button.type = "button"
+    button.className = `btn btn-sm w-full ${added ? "btn-outline-danger" : "btn-primary"}`
+    button.textContent = added ? "Don't add these tags" : "Add these tags"
+    button.onclick = () => (added ? onRemove() : onAdd())
+
+    content.append(text, button)
+    return content
+}
+
 // Every tag of a stop already in OSM, to change by hand. The fields most often wanted
 // come first; the rest are behind "Show all tags". `original` is what the stop says in
 // OSM, which edits are marked against, and `tags` what it will say with the edits queued
